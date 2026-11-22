@@ -14,6 +14,7 @@ from skyserver_agent import (
     load_job_state,
     parse_docker_states,
     parse_systemctl_show,
+    read_blog_edge_state,
     save_job_state,
     scheduled_job_status,
     timer_job_status,
@@ -253,3 +254,90 @@ class MigrationCoverageTest(unittest.TestCase):
         with patch.object(agent, 'HTTP_CHECKS', [('observer', 'http://127.0.0.1/health', None, (200,))]), patch.object(agent.urllib.request, 'build_opener', return_value=opener):
             opener.open.side_effect = agent.urllib.error.HTTPError('http://127.0.0.1/health', 503, 'Unavailable', {}, None)
             self.assertFalse(agent.http_items()[0]['up'])
+
+
+class BlogEdgeMonitoringTest(unittest.TestCase):
+    state = {"active": "green", "generation": 7, "commit": "a" * 40}
+
+    def services(self, active, selected_state="active", edge_state="active"):
+        from skyserver_agent import extra_items
+
+        selected_color = active["active"] if active else "green"
+        blocks = [systemd_block("blog-observe-edge.service", LoadState="loaded", ActiveState=edge_state)]
+        for role in ("web", "gateway"):
+            for color in ("blue", "green"):
+                blocks.append(systemd_block(f"blog-observe-{role}@{color}.service",
+                                            LoadState="loaded",
+                                            ActiveState=selected_state if color == selected_color else "inactive"))
+        return {item["id"]: item for item in extra_items("", "", "\n\n".join(blocks), {}, active)}
+
+    def test_only_selected_slot_must_run_for_either_color(self):
+        for color, standby in (("green", "blue"), ("blue", "green")):
+            with self.subTest(color=color):
+                items = self.services(self.state | {"active": color})
+                for role in ("web", "gateway"):
+                    self.assertTrue(items[f"blog-observe-{role}@{color}.service"]["up"])
+                    item = items[f"blog-observe-{role}@{standby}.service"]
+                    self.assertTrue(item["up"])
+                    self.assertEqual(item["detail"], "Standby · inactive")
+
+    def test_selected_unit_edge_and_missing_selection_fail_closed(self):
+        items = self.services(self.state, selected_state="failed", edge_state="failed")
+        for unit in ("blog-observe-web@green.service", "blog-observe-gateway@green.service",
+                     "blog-observe-edge.service"):
+            self.assertFalse(items[unit]["up"])
+        items = self.services(None)
+        self.assertFalse(items["blog-observe-web@green.service"]["up"])
+        self.assertFalse(items["blog-observe-gateway@blue.service"]["up"])
+
+    def test_state_is_strict_and_missing_file_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "active.json"
+            self.assertIsNone(read_blog_edge_state(path))
+            for value in ("{", "[]", json.dumps(self.state | {"active": "yellow"}),
+                          json.dumps(self.state | {"generation": True}),
+                          json.dumps(self.state | {"generation": 2**53}),
+                          json.dumps(self.state | {"commit": "short"}),
+                          json.dumps(self.state | {"url": "http://example.invalid"})):
+                with self.subTest(value=value):
+                    path.write_text(value)
+                    self.assertIsNone(read_blog_edge_state(path))
+            path.write_text(json.dumps(self.state))
+            self.assertEqual(read_blog_edge_state(path), self.state)
+
+    @patch("skyserver_agent.urllib.request.build_opener")
+    def test_http_uses_serving_edge_and_checks_response_identity(self, build_opener):
+        response = build_opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        for color, port in (("green", 18175), ("blue", 18174)):
+            with self.subTest(color=color):
+                state = self.state | {"active": color}
+                response.headers = {"X-Blog-Release": state["commit"], "X-Blog-Edge-Generation": "7"}
+                response.read.return_value = json.dumps({"ok": True, "port": port}).encode()
+                self.assertTrue(self.blog_probe(state)["up"])
+                request = next(call.args[0] for call in build_opener.return_value.open.call_args_list
+                               if call.args[0].full_url.endswith("/healthz")
+                               and call.args[0].get_header("Host") == "weblog.tw")
+                self.assertEqual(request.full_url, "http://127.0.0.1:18160/healthz")
+
+        self.assertFalse(self.blog_probe(None)["up"])
+        self.assertFalse(self.blog_probe(self.state)["up"])  # wrong gateway port
+        response.read.return_value = b'{"ok":true,"port":18175}'
+        for headers in ({}, response.headers | {"X-Blog-Edge-Generation": "6"},
+                        response.headers | {"X-Blog-Release": "b" * 40}):
+            response.headers = headers
+            self.assertFalse(self.blog_probe(self.state)["up"])
+        response.headers = {"X-Blog-Release": self.state["commit"], "X-Blog-Edge-Generation": "7"}
+        for body in (b"{", b'{"ok":false,"port":18175}'):
+            response.read.return_value = body
+            self.assertFalse(self.blog_probe(self.state)["up"])
+        for status in (308, 503):
+            response.status = status
+            self.assertFalse(self.blog_probe(self.state)["up"])
+        build_opener.return_value.open.side_effect = OSError("edge unreachable")
+        self.assertFalse(self.blog_probe(self.state)["up"])
+
+    def blog_probe(self, state):
+        from skyserver_agent import http_items
+
+        return next(item for item in http_items(state) if item["id"] == "blog-http")

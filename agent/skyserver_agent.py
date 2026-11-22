@@ -10,8 +10,10 @@ Configuration comes from the private user EnvironmentFile:
 """
 
 import fnmatch
+import http.client
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -73,18 +75,23 @@ USER_TIMERS = [(name, name, name) for name in (
     "blog-observe-active-favicons", "myzilla-digest", "myzilla-health-monitor",
     "reporter-health-monitor", "infovore-health-monitor")]
 # Disabled tag-nearline-index has intentionally never been scheduled.
+BLOG_EDGE_STATE_PATH = Path.home() / ".local/share/blog-observe/edge/active.json"
+BLOG_GATEWAY_PORTS = {"blue": 18174, "green": 18175}
+BLOG_SLOT_UNITS = {
+    f"blog-observe-{role}@{color}.service": color
+    for role in ("gateway", "web") for color in BLOG_GATEWAY_PORTS
+}
 USER_SERVICES = [name + ".service" for name in (
     "tag-analysis", "tag-web", "tag-worker", "tag-nearline-operations",
     "tag-telegram-artifacts-preview", "blog-observe-edge", "blog-observe-worker",
-    "blog-observe-gateway@blue", "blog-observe-gateway@green",
-    "blog-observe-web@blue", "blog-observe-web@green",
+    *(unit.removesuffix(".service") for unit in BLOG_SLOT_UNITS),
     "traffic-observe-web", "traffic-observe-worker", "host-observer", "weblog-cloudflared")]
 SYSTEM_SERVICES = ["cloudflared-sky-server.service"]
 HTTP_CHECKS = [
     ("tag-http", "http://127.0.0.1:18130/", None, (200,)),
     ("site-http", "http://127.0.0.1:18150/", None, (200,)),
     ("weblog-http", "http://127.0.0.1:18160/", None, (200,)),
-    ("blog-http", "http://127.0.0.1:18172/", None, (200, 308)),
+    ("blog-http", "http://127.0.0.1:18160/healthz", "weblog.tw", (200,)),
     ("traffic-http", "http://127.0.0.1:18150/", "traffic.observe.tw", (308,)),
     ("urtube-http", "http://127.0.0.1/healthz", "urtube.observe.tw", (200,)),
     ("rsshub-http", "http://127.0.0.1/healthz", "rss.observe.tw", (200,)),
@@ -92,41 +99,84 @@ HTTP_CHECKS = [
     ("host-observer-http", "http://127.0.0.1:19120/health", None, (200,)),
 ]
 
+
+def read_blog_edge_state(path=BLOG_EDGE_STATE_PATH):
+    """Read the operator selection shared with the serving edge."""
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(4097)
+        if len(raw) > 4096:
+            return None
+        state = json.loads(raw)
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(state, dict) or state.keys() != {"active", "generation", "commit"}:
+        return None
+    if state["active"] not in ("blue", "green"):
+        return None
+    if type(state["generation"]) is not int or not 1 <= state["generation"] < 2**53:
+        return None
+    if not isinstance(state["commit"], str) or not re.fullmatch(r"[a-f0-9]{40}", state["commit"]):
+        return None
+    return state
+
+
+def blog_edge_health_matches(state, headers, raw):
+    if state is None or len(raw) > 65536:
+        return False
+    if (headers.get("X-Blog-Release") != state["commit"]
+            or headers.get("X-Blog-Edge-Generation") != str(state["generation"])):
+        return False
+    try:
+        health = json.loads(raw)
+    except (ValueError, RecursionError):
+        return False
+    return (isinstance(health, dict) and health.get("ok") is True
+            and health.get("port") == BLOG_GATEWAY_PORTS[state["active"]])
+
+
 class NoRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, response, code, message, headers, new_url):
         return None
 
 
-def http_items():
+def http_items(blog_state=None):
     opener = urllib.request.build_opener(NoRedirects())
     items = []
     for identifier, url, host, accepted in HTTP_CHECKS:
         raw = b''
+        blog_matches = False
         request = urllib.request.Request(url, headers={"Host": host} if host else {})
         try:
             with opener.open(request, timeout=5) as response:
                 code = response.status
                 if identifier == 'host-observer-http':
                     raw = response.read(65537)
+                elif identifier == "blog-http" and code in accepted:
+                    blog_matches = blog_edge_health_matches(blog_state, response.headers, response.read(65537))
         except urllib.error.HTTPError as error:
             code = error.code
             try:
                 if identifier == 'host-observer-http':
                     raw = error.read(65537)
-            except OSError:
+            except (OSError, http.client.HTTPException):
                 raw = b''
             finally:
                 error.close()
-        except (OSError, urllib.error.URLError):
+        except (OSError, http.client.HTTPException):
             code = 0
-        items.append(dict(id=identifier, name=identifier, kind="HTTP endpoint",
-                          up=observer_up(code, raw) if identifier == 'host-observer-http' else code in accepted,
-                          detail=observer_detail(code, raw) if identifier == 'host-observer-http'
-                          else f"HTTP {code}" if code else "Endpoint unavailable"))
+        up = code in accepted
+        detail = f"HTTP {code}" if code else "Endpoint unavailable"
+        if identifier == "host-observer-http":
+            up, detail = observer_up(code, raw), observer_detail(code, raw)
+        elif identifier == "blog-http" and up and not blog_matches:
+            up = False
+            detail = "Blog edge selection unavailable" if blog_state is None else "Blog edge health or release mismatch"
+        items.append(dict(id=identifier, name=identifier, kind="HTTP endpoint", up=up, detail=detail))
     return items
 
 
-def extra_items(docker_output, system_output, user_output, job_state):
+def extra_items(docker_output, system_output, user_output, job_state, blog_state=None):
     states = parse_docker_states(docker_output)
     items = []
     for identifier, pattern in CONTAINER_PATTERNS:
@@ -152,8 +202,13 @@ def extra_items(docker_output, system_output, user_output, job_state):
     for unit in SYSTEM_SERVICES + USER_SERVICES:
         properties = (system if unit in SYSTEM_SERVICES else user).get(unit, {})
         up = properties.get("LoadState") == "loaded" and properties.get("ActiveState") == "active"
-        items.append(dict(id=unit, name=unit, kind="systemd service", up=up,
-                          detail=properties.get("ActiveState", "Unit missing")))
+        detail = properties.get("ActiveState", "Unit missing")
+        if unit in BLOG_SLOT_UNITS:
+            if blog_state is None:
+                up, detail = False, f"Blog edge selection unavailable · {detail}"
+            elif BLOG_SLOT_UNITS[unit] != blog_state["active"]:
+                up, detail = True, f"Standby · {detail}"
+        items.append(dict(id=unit, name=unit, kind="systemd service", up=up, detail=detail))
     for identifier, name, unit in USER_TIMERS:
         up, detail = timer_job_status(unit, user, job_state.get("user:" + unit))
         service = user.get(unit + ".service", {})
@@ -339,9 +394,10 @@ def main():
     job_state = load_job_state()
     items = collect_items(docker_output, systemd_output, job_state)
     user_units = [f"{unit}.{suffix}" for _, _, unit in USER_TIMERS for suffix in ("timer", "service")]
+    blog_state = read_blog_edge_state()
     user_output = command_output(["systemctl", "--user", "show", f"--property={SYSTEMD_PROPERTIES}", *user_units, *USER_SERVICES])
-    items.extend(extra_items(docker_output, systemd_output, user_output, job_state))
-    items.extend(http_items())
+    items.extend(extra_items(docker_output, systemd_output, user_output, job_state, blog_state))
+    items.extend(http_items(blog_state))
     items.append(root_item())
     save_job_state(job_state)
 
