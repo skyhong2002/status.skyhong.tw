@@ -16,7 +16,7 @@ CHECKS = {'daily_backups', 'full_readback', 'recent_readback', 'database_restore
 LABELS = {'daily_backups': 'capture', 'full_readback': 'full readback',
           'recent_readback': 'recent readback', 'database_restore': 'DB restore',
           'usb_b': 'B isolation policy', 'historical_copy': 'history',
-          'storage_headroom': 'capacity'}
+          'storage_headroom': 'local/NAS free space'}
 
 
 def metadata(path):

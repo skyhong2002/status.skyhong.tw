@@ -58,14 +58,20 @@ export async function createHeartbeats(options = {}) {
 
   function items() {
     const now = Date.now();
-    return config.map((entry) => ({
-      id: entry.id, name: entry.name, kind: 'Heartbeat',
-      periodSeconds: entry.periodSeconds, graceSeconds: entry.graceSeconds,
-      deadlineSeconds: entry.periodSeconds + entry.graceSeconds,
-      schedule: typeof entry.schedule === 'string' ? entry.schedule.slice(0, 100) : null,
-      successOnly: entry.successOnly === true,
-      ...heartbeatStatus(entry, pings[entry.id], now),
-    }));
+    return config.map((entry) => {
+      const lastPingAt = pings[entry.id];
+      const successOnly = entry.successOnly === true;
+      return {
+        id: entry.id, name: entry.name, kind: 'Heartbeat',
+        periodSeconds: entry.periodSeconds, graceSeconds: entry.graceSeconds,
+        deadlineSeconds: entry.periodSeconds + entry.graceSeconds,
+        schedule: typeof entry.schedule === 'string' ? entry.schedule.slice(0, 100) : null,
+        successOnly,
+        ...(successOnly && Number.isFinite(lastPingAt) && lastPingAt > 0 && lastPingAt <= now
+          ? { lastSuccessAt: new Date(lastPingAt).toISOString() } : {}),
+        ...heartbeatStatus(entry, lastPingAt, now),
+      };
+    });
   }
 
   return { record, items, has: (id) => configured.has(id) };

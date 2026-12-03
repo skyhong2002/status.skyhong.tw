@@ -75,7 +75,12 @@ const STRINGS = {
     // tags & rows
     tagSwarm: 'swarm', tagContainer: '容器', tagHost: '主機', tagListener: '監聽', tagAlias: '別名', tagMirror: '鏡像', tagLogin: '登入',
     every: (n, unit) => `每 ${n} ${unit === 'd' ? '天' : unit === 'h' ? '小時' : '分鐘'}`,
-    successEventOnly: (h) => `僅成功事件時效 · 截止 ${h} 小時，非 RPO 保證；整體另見備份可靠性`,
+    successEventOnly: (h) => `成功回報期限 ${h} 小時 · 各項驗證見備份可靠性`,
+    lastBackupSuccess: (date, age) => `上次收到成功回報 ${date}（${age}）`,
+    successWithinDeadline: '成功回報在期限內', successOverdue: '成功回報逾時', noValidSuccess: '無有效成功回報',
+    rootBackupHealth: 'ROOT 備份可靠性', backupReportReceived: (date) => `${date} 收到檢查回報`,
+    backupHealthPassed: '檢查通過', backupHealthFailed: '檢查未通過', backupHealthUnknown: '目前狀態不明',
+    previousBackupPass: '上次回報通過', previousBackupFailure: '上次回報未通過', noBackupReport: '尚未收到有效檢查回報',
     agentSilent: (ago) => `代理程式未回報 · 上次回報 ${ago}`,
     used: (n) => `已使用 ${n}%`, remaining: (n) => `剩餘 ${n}%`, daysRemaining: (n) => `剩餘 ${n} 天`, unknownDays: '不明',
     certificate: '憑證', validUntil: (date) => `有效至 ${date}`, checkFailed: '檢查失敗', expires: (date) => `到期日 ${date}`, expiryUnpublished: '未公開到期日',
@@ -146,7 +151,12 @@ const STRINGS = {
     usedUp: 'Used up', valid: 'Valid', invalid: 'Invalid', answered: 'Answered', failed: 'Failed',
     tagSwarm: 'swarm', tagContainer: 'container', tagHost: 'host', tagListener: 'listener', tagAlias: 'alias', tagMirror: 'mirror', tagLogin: 'login',
     every: (n, unit) => `every ${n} ${unit === 'd' ? 'd' : unit === 'h' ? 'h' : 'min'}`,
-    successEventOnly: (h) => `Success event age only · ${h}h deadline, not an RPO guarantee; see backup reliability`,
+    successEventOnly: (h) => `Success event deadline ${h}h · see backup reliability for verification`,
+    lastBackupSuccess: (date, age) => `Last success received ${date} (${age})`,
+    successWithinDeadline: 'Success within deadline', successOverdue: 'Success overdue', noValidSuccess: 'No valid success received',
+    rootBackupHealth: 'ROOT backup reliability', backupReportReceived: (date) => `Check report received ${date}`,
+    backupHealthPassed: 'Checks passed', backupHealthFailed: 'Checks failed', backupHealthUnknown: 'Current status unknown',
+    previousBackupPass: 'Previous report passed', previousBackupFailure: 'Previous report failed', noBackupReport: 'No valid check report received',
     agentSilent: (ago) => `Agent has not checked in · last report ${ago}`,
     used: (n) => `${n}% used`, remaining: (n) => `${n}% remaining`, daysRemaining: (n) => `${n} days remaining`, unknownDays: 'n/a',
     certificate: 'certificate', validUntil: (date) => `until ${date}`, checkFailed: 'check failed', expires: (date) => `expires ${date}`, expiryUnpublished: 'expiry not published',
@@ -377,7 +387,7 @@ function renderProducts(data, ctx) {
 
 // ---------- generic rows ----------
 function meterHtml(detail) {
-  const match = /(\d{1,3})%\s*used/.exec(detail || '');
+  const match = /(?:^|[^\d.])(\d{1,3}(?:\.\d+)?)%\s*used/.exec(detail || '');
   if (!match) return '';
   const value = Math.min(100, Number(match[1]));
   const level = value >= 90 ? 'bad' : value >= 75 ? 'warn' : '';
@@ -452,6 +462,22 @@ function deliveryOk(status) {
   return Boolean(status?.configured && Number.isFinite(success) && (!Number.isFinite(failure) || success >= failure));
 }
 
+function successEventDetail(job) {
+  return job.lastSuccessAt ? t('lastBackupSuccess', dateTime(job.lastSuccessAt), ago(job.lastSuccessAt)) : job.detail;
+}
+
+function backupReliabilityRow(agent) {
+  const report = agent?.items?.find((item) => item.id === 'backup-reliability');
+  const receivedAt = Date.parse(agent?.receivedAt);
+  if (!report || !Number.isFinite(receivedAt) || receivedAt > Date.now()) {
+    return row(t('rootBackupHealth'), t('noBackupReport'), null, t('backupHealthUnknown'));
+  }
+  const up = freshness(agent.receivedAt) ? report.up === true : null;
+  const previous = up === null ? t(report.up ? 'previousBackupPass' : 'previousBackupFailure') : null;
+  const detail = [t('backupReportReceived', dateTime(receivedAt)), previous, report.detail].filter(Boolean).join(' · ');
+  return row(t('rootBackupHealth'), detail, up, t(up === null ? 'backupHealthUnknown' : up ? 'backupHealthPassed' : 'backupHealthFailed'));
+}
+
 function renderJobs(data) {
   const jobs = data.heartbeats || [];
   const deliveries = Object.entries(data.alertDelivery || {}).map(([id, status]) => {
@@ -462,9 +488,15 @@ function renderJobs(data) {
   });
   $('jobs').hidden = jobs.length === 0 && deliveries.length === 0;
   const period = (seconds) => (seconds >= 86400 && seconds % 86400 === 0 ? t('every', seconds / 86400, 'd') : seconds >= 3600 ? t('every', Math.round(seconds / 3600), 'h') : t('every', Math.round(seconds / 60), 'min'));
-  renderList('jobs-list', jobs.map((job) => row(job.name,
-    [job.detail, job.schedule, job.successOnly ? t('successEventOnly', job.deadlineSeconds / 3600) : null].filter(Boolean).join(' · '),
-    job.up, job.up ? t('onTime') : t('late'), { tag: job.periodSeconds ? period(job.periodSeconds) : null })), t('noHeartbeats'));
+  renderList('jobs-list', jobs.map((job) => {
+    const options = { tag: job.periodSeconds ? period(job.periodSeconds) : null };
+    if (!job.successOnly) return row(job.name, job.detail, job.up, job.up ? t('onTime') : t('late'), options);
+    const status = job.up ? 'successWithinDeadline' : job.lastSuccessAt ? 'successOverdue' : 'noValidSuccess';
+    const detail = [successEventDetail(job), t('successEventOnly', job.deadlineSeconds / 3600), job.schedule].filter(Boolean).join(' · ');
+    const event = row(job.name, detail, job.up, t(status), options);
+    const reliability = job.id === 'nas-backup-sky-server' ? backupReliabilityRow(data.agents?.['sky-server']) : '';
+    return `<div class="backup-status">${event}${reliability}</div>`;
+  }), t('noHeartbeats'));
   // An unverified webhook is a warning (as in the attention list), not an outage.
   renderList('delivery-list', deliveries.map((delivery) => row(delivery.name, delivery.detail, delivery.up || 'warn', delivery.up ? t('verified') : t('unverified'), { tag: 'Discord webhook' })), t('noDelivery'));
   setCount('jobs-total', jobs.filter((job) => job.up).length, jobs.length);
@@ -560,7 +592,7 @@ function collectIssues(data, remote, ctx) {
     ...remoteIssues(remote, since),
     ...(data.gateway?.checks || []).filter((check) => !check.up).map((check) => ({ name: check.name, detail: localTimes(check.detail), level: 'down', rank: RANK.infra, href: '#ai-gateway', since: since(check.id) })),
     ...data.targets.filter((item) => !item.up).map((item) => ({ name: item.name, detail: item.statusCode ? `HTTP ${item.statusCode} · ${item.detail}` : item.detail, level: 'down', rank: RANK.product, href: '#products', since: since(item.id) })),
-    ...(data.heartbeats || []).filter((job) => !job.up).map((job) => ({ name: job.name, detail: job.detail, level: 'down', rank: RANK.job, href: '#jobs', since: since(job.id) })),
+    ...(data.heartbeats || []).filter((job) => !job.up).map((job) => ({ name: job.name, detail: job.successOnly ? successEventDetail(job) : job.detail, level: 'down', rank: RANK.job, href: '#jobs', since: since(job.id) })),
     ...data.targets.filter((item) => item.up && item.degraded).map((item) => ({ name: item.name, detail: item.degradedReason || t('slowFallback'), level: 'warn', kind: 'slow', rank: RANK.warn, href: '#products' })),
     ...(data.certificates || []).filter((c) => c.ok && c.daysRemaining != null && c.daysRemaining <= certWarn).map((c) => ({ name: t('tlsCert', c.host), detail: t('expiresIn', c.daysRemaining), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
     ...(data.domains || []).filter((d) => d.ok && d.daysRemaining != null && d.daysRemaining <= domainWarn).map((d) => ({ name: t('domainReg', d.domain), detail: t('expiresIn', d.daysRemaining), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
