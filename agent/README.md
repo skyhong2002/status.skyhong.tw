@@ -199,7 +199,8 @@ longer monitored.
   container defines a healthcheck.
 - systemd timers (Chumei pipeline/push-drip/submissions/telegram, Harmonica
   pipeline/social-fast/submission-intake/calendar-maintenance, Mayor2026
-  pipeline): the timer must be loaded and active and the oneshot service's last
+  pipeline, and the youtube.observe.tw host workers `youtube-board-ts-recent`
+  keyword matcher, `-avatars`, `-warm` and `-release-check`): the timer must be loaded and active and the oneshot service's last
   result `success`. A job that has never run is up. A failed job stays down
   while a retry runs (the last finished result is kept in
   `/var/lib/sky-status-agent/systemd-jobs.json`).
