@@ -194,6 +194,20 @@ class CollectItemsTest(unittest.TestCase):
             self.assertTrue(item["up"], item)
         self.assertEqual(set(job_state.values()), {"success"})
 
+    def test_youtube_matcher_failing_after_a_web_release_is_down(self):
+        # 2026-12-03: the new web image moved the code, so every 5-minute run exited 1.
+        blocks = [
+            systemd_block("youtube-board-ts-recent.timer", LoadState="loaded", ActiveState="active"),
+            systemd_block("youtube-board-ts-recent.service", LoadState="loaded", ActiveState="failed",
+                          Result="exit-code", ExecMainStatus="1", ExecMainExitTimestampMonotonic="5"),
+        ]
+        job_state = {}
+        items = {item["id"]: item for item in collect_items("", "\n\n".join(blocks), job_state)}
+        matcher = items["youtube-ts-recent"]
+        self.assertFalse(matcher["up"])
+        self.assertEqual(matcher["detail"], "Last run failed · exit-code, exit 1")
+        self.assertEqual(job_state["youtube-board-ts-recent"], "exit-code")
+
     def test_job_state_round_trips_and_ignores_invalid_entries(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "jobs.json"

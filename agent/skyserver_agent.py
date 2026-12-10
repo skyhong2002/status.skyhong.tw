@@ -50,6 +50,12 @@ TIMERS = [
     ("harmonica-submission-intake", "Harmonica submission intake", "harmonica-submission-intake"),
     ("harmonica-calendar", "Harmonica calendar sync", "harmonica-calendar-maintenance"),
     ("mayor2026-pipeline", "Mayor2026 pipeline", "mayor2026-pipeline"),
+    # youtube.observe.tw host workers. They run inside the live web image, so a
+    # web release that moves the code fails them (ERR_MODULE_NOT_FOUND, exit 1).
+    ("youtube-ts-recent", "YouTube keyword matcher", "youtube-board-ts-recent"),
+    ("youtube-ts-avatars", "YouTube channel avatars", "youtube-board-ts-avatars"),
+    ("youtube-ts-warm", "YouTube page warmer", "youtube-board-ts-warm"),
+    ("youtube-ts-release-check", "YouTube worker release check", "youtube-board-ts-release-check"),
 ]
 # Match deployment-generated container names without pinning Swarm task IDs.
 CONTAINER_PATTERNS = [
