@@ -46,8 +46,6 @@ WATCHES = [
     ("process", "token-tracker", "TokenTrackerBar", "tracker.js serve --port 7680"),
     # RSSHub runs in Docker under Colima, so this probe also proves the Docker VM is up.
     ("http", "bamboo-rsshub", "Bamboo RSSHub", "http://127.0.0.1:1200/healthz"),
-    ("launchd", "claude-rc-localplaud", "Claude remote-control · localplaud", "com.gwenyth.claude-remote-control.localplaud"),
-    ("launchd", "claude-rc-youtube-board", "Claude remote-control · youtube-board", "com.gwenyth.claude-remote-control.youtube-board"),
     ("launchd", "website-agent", "Harmonica website agent", "club.nycu.harmonica.website-agent"),
     ("launchd", "website-hermes", "Harmonica website gateway", "club.nycu.harmonica.website-hermes"),
     ("launchd", "hermes-dashboard", "Hermes dashboard UI", "local.hermes.dashboard-ui"),
