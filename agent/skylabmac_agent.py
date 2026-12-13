@@ -36,11 +36,6 @@ WATCHER_MAX_AGE_SECONDS = 20 * 60
 API_PROBE_TIMEOUT_SECONDS = 5
 WATCHES = [
     ("process", "caddy", "Caddy", "/usr/local/sbin/caddy run"),
-    # The API is served by `localplaud run` (combined poll+serve) on this host, so a
-    # `localplaud serve` process grep never matches. Probe the health endpoint instead —
-    # that verifies the API is actually serving requests, not just that a process exists.
-    ("http", "localplaud-api", "LocalPlaud API", "http://127.0.0.1:8080/healthz"),
-    ("process", "localplaud-worker", "LocalPlaud worker", "localplaud run"),
     ("process", "bamboo-gateway", "Bamboo gateway", "hermes_cli.main --profile bamboo gateway run"),
     ("cron", "bamboo-discord", "Bamboo Discord watcher", None),
     ("process", "token-tracker", "TokenTrackerBar", "tracker.js serve --port 7680"),

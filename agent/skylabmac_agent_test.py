@@ -171,14 +171,14 @@ class HttpStatusPolicyTest(unittest.TestCase):
         self.assertEqual(http_status_policy({}), {})
 
     def test_override_is_specific_to_an_http_monitor(self):
-        policies = {"localplaud-api": [200, 401]}
+        policies = {"bamboo-rsshub": [200, 401]}
         self.assertEqual(http_status_policy({"http_accepted_statuses": policies}), policies)
 
     def test_invalid_policy_fails_closed(self):
         for policies in ([], {"typo": [200]}, {"caddy": [200]},
-                         {"localplaud-api": []}, {"localplaud-api": "200"},
-                         {"localplaud-api": [True]}, {"localplaud-api": ["401"]},
-                         {"localplaud-api": [503]}):
+                         {"bamboo-rsshub": []}, {"bamboo-rsshub": "200"},
+                         {"bamboo-rsshub": [True]}, {"bamboo-rsshub": ["401"]},
+                         {"bamboo-rsshub": [503]}):
             with self.subTest(policies=policies), self.assertRaises(ValueError):
                 http_status_policy({"http_accepted_statuses": policies})
 
