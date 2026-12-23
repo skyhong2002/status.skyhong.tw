@@ -400,6 +400,8 @@ div.empty { padding: 22px 20px; color: var(--text-3); font-size: 13px; }
   .monitor-name { grid-area: name; }
   .monitor .pill { grid-area: pill; min-width: 0; align-self: start; }
   .history-toggle { grid-area: bars; padding-block: 9px 5px; }
+  /* Keep the keyboard ring between the HTTP detail and the latency line. */
+  .history-toggle:focus-visible { outline-offset: -2px; padding-inline: 5px; margin-inline: -5px; border-radius: 5px; }
   .fallback { grid-row: 4; }
   .history-detail { grid-row: 5; }
   .history-detail dl { grid-template-columns: 1fr 1fr; }
