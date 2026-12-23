@@ -76,6 +76,10 @@ try {
     assert.equal(await page.textContent('#global-title'), 'Some monitoring data is unavailable');
     assert.equal(await page.textContent('#remote-total'), '1/2');
     assert.equal(await page.locator('#attention .unknown').count(), 1);
+    await page.clock.setFixedTime(now + 3_600_000);
+    await update(null);
+    assert.equal(await page.locator('#attention .unknown .since').count(), 0);
+    await page.clock.setFixedTime(now);
     const failures = ['A', 'B', 'C', 'D', 'E', 'F', 'F', 'G'].map((detail, index) =>
       ({ ...target, id: 'issue-' + index, name: 'Demo ' + index, up: false, detail }));
     await update({ ...data, targets: [target, ...failures] });
@@ -90,6 +94,7 @@ try {
       { host: 'a.example', ok: true, daysRemaining: -1 },
       { host: 'b.example', ok: true, daysRemaining: 0 },
     ] });
+    assert.match(await page.textContent('#global-detail'), /expired certificate may block HTTPS/);
     assert.deepEqual(await page.locator('#cert-list .days').allTextContents(), ['Expired', 'Under 24 h']);
     await update({ ...data, targets: [{ ...target, up: false, detail: 'Timeout' }], uptime: { demo: { d30: { uptime: 100 } } } });
     assert.equal(await page.textContent('.uptime strong'), '99.99%');
@@ -101,6 +106,12 @@ try {
     await page.click('#docker-list .more');
     assert.equal(await page.locator('#docker-list .row:visible').count(), 8);
     assert.deepEqual(errors, []);
+    const list = ['72% quota left', 'Quota unknown', 'Quota used up · resumes when the window resets']
+      .map((detail, i) => ({ label: 'Account ' + i, detail, up: true }));
+    const host = { name: 'Node', enabled: true, reportFresh: true, accounts: { fresh: true, list }, listeners: [], aliases: [], checks: [] };
+    await update({ ...data, gateway: { hosts: [host], checks: [] } });
+    const gateway = await page.textContent('#gateway-hosts');
+    for (const phrase of ['剩餘 72%', '額度未知', '額度已用完']) assert.ok(gateway.includes(phrase));
     snapshot = { ...data, targets: [{ ...target, id: '示範 demo' }] };
     await page.goto('https://status.test/#product-' + encodeURIComponent('示範 demo'));
     await page.reload();

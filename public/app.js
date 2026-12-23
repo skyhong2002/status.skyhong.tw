@@ -23,6 +23,7 @@ const STRINGS = {
     description: 'Sky Hong 各項產品、基礎設施與 AI 閘道的即時服務狀態。',
     navProducts: '產品', navInfra: '基礎設施', navJobs: '排程工作', navExpiry: '到期', navGateway: 'AI 閘道',
     loading: '載入中…', checking: '正在檢查所有系統', fetching: '正在取得目前的服務狀態。',
+    tlsRisk: '憑證已過期，可能無法透過 HTTPS 連線。', responded: '有回應的端點',
     previous: '上次', noStart: '開始時間未知', affectedNames: '受影響的端點', currentImpact: '目前影響',
     failedCount: (n) => `${n} 故障`, fromBin: (time, age) => `首個異常時段 ${time}（約 ${age}前）`,
     lastKnown: (at) => `上次紀錄 · ${at}`, noHistory: '尚無歷史資料', pendingStats: '長期統計待確認',
@@ -54,7 +55,6 @@ const STRINGS = {
     justNow: '剛剛', never: '從未', minutesAgo: (n) => `${n} 分鐘前`, hoursAgo: (n) => `${n} 小時前`, daysAgo: (n) => `${n} 天前`,
     inDays: (d, h) => `${d} 天 ${h} 小時後`, inHours: (h) => `${h} 小時後`, inMinutes: (m) => `${m} 分鐘後`,
     durMinutes: (m) => `${m} 分鐘`, durHours: (h, m) => (m ? `${h} 小時 ${m} 分` : `${h} 小時`),
-    since: (time, duration) => `${time} 起 · 已 ${duration}`,
     sinceOver24h: '過去 24 小時每格皆有失敗',
     updated: (ago) => `${ago}更新`, checked: (ago) => `${ago}檢查`,
     // hero
@@ -64,7 +64,7 @@ const STRINGS = {
     maintenanceTitle: '維護進行中',
     offlineTitle: '無法取得狀態資料', offlineDetail: '無法取得最新狀態，每分鐘會自動重試。',
     warnSlow: (n) => `${n} 項回應緩慢`, warnExpiry: (n) => `${n} 項到期提醒`, warnDelivery: (n) => `${n} 項告警送達未確認`, warnOther: (n) => `${n} 項需要留意`,
-    warnTail: '；服務仍可使用。', list: (items) => items.join('、'),
+    list: (items) => items.join('、'),
     // tiles & counts
     slowCount: (n) => `${n} 緩慢`, groupHealthy: (up, total) => `${up}/${total} 正常`, activeCount: (n) => `${n} 組事件`,
     showMore: (n) => `顯示其餘 ${n} 項`,
@@ -111,6 +111,7 @@ const STRINGS = {
     description: "Live service, infrastructure, and AI gateway status for Sky Hong's projects.",
     navProducts: 'Products', navInfra: 'Infrastructure', navJobs: 'Jobs', navExpiry: 'Expiry', navGateway: 'AI gateway',
     loading: 'Loading…', checking: 'Checking systems', fetching: 'Retrieving the latest status.',
+    tlsRisk: 'An expired certificate may block HTTPS access.', responded: 'Responding endpoints',
     previous: 'Last known', noStart: 'Start unknown', affectedNames: 'Affected endpoints', currentImpact: 'Current impact',
     failedCount: (n) => `${n} down`, fromBin: (time, age) => `First affected interval ${time} (~${age} ago)`,
     lastKnown: (at) => `Last known · ${at}`, noHistory: 'No history yet', pendingStats: 'Long-term data unconfirmed',
@@ -141,7 +142,6 @@ const STRINGS = {
     justNow: 'just now', never: 'never', minutesAgo: (n) => `${n} min ago`, hoursAgo: (n) => `${n} h ago`, daysAgo: (n) => `${n} d ago`,
     inDays: (d, h) => `in ${d} d ${h} h`, inHours: (h) => `in ${h} h`, inMinutes: (m) => `in ${m} min`,
     durMinutes: (m) => `${m} min`, durHours: (h, m) => (m ? `${h} h ${m} min` : `${h} h`),
-    since: (time, duration) => `since ${time} · ${duration}`,
     sinceOver24h: 'Failures in every interval over 24 h',
     updated: (ago) => `Updated ${ago}`, checked: (ago) => `Checked ${ago}`,
     pendingTitle: 'Waiting for first checks', pendingDetail: 'Monitoring just started; results appear within a minute.',
@@ -150,7 +150,7 @@ const STRINGS = {
     maintenanceTitle: 'Scheduled maintenance in progress',
     offlineTitle: 'Status data unavailable', offlineDetail: 'The dashboard could not retrieve the latest snapshot. It will retry every minute.',
     warnSlow: (n) => `${n} slow`, warnExpiry: (n) => `${n} expiry alert${n === 1 ? '' : 's'}`, warnDelivery: (n) => `${n} alert delivery unverified`, warnOther: (n) => `${n} to review`,
-    warnTail: '; services remain available.', list: (items) => items.join(', '),
+    list: (items) => items.join(', '),
     slowCount: (n) => `${n} slow`, groupHealthy: (up, total) => `${up}/${total} operational`, activeCount: (n) => `${n} issue group${n === 1 ? '' : 's'}`,
     showMore: (n) => `Show ${n} more`,
     groupNames: (names, n) => (n <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${n - 2} more`),
@@ -338,17 +338,14 @@ function failingSince(id, history, anchor) {
   if (!bars || bars.at(-1) !== '2') return null;
   let index = bars.length;
   while (index > 0 && bars[index - 1] === '2') index -= 1;
-  return { at: anchor - 24 * HOUR + index * BIN_MS, whole: index === 0, approx: true };
+  return { at: anchor - 24 * HOUR + index * BIN_MS, whole: index === 0 };
 }
 
 function sinceText(since, now = Date.now()) {
   if (!since) return '';
   if (since.whole) return t('sinceOver24h');
-  if (since.approx) {
-    const range = `${timeOfDay(since.at)}–${timeOfDay(since.at + BIN_MS)}`;
-    return t('fromBin', range, duration(now - since.at));
-  }
-  return t('since', timeOfDay(since.at), duration(now - since.at));
+  const range = `${timeOfDay(since.at)}–${timeOfDay(since.at + BIN_MS)}`;
+  return t('fromBin', range, duration(now - since.at));
 }
 
 function barsHtml(bars, anchor) {
@@ -367,7 +364,10 @@ function diagnostic(text) {
     .replace(/^running · (healthy · )?up (\d+) days?$/, (_, healthy, days) => `${healthy ? '健康 · ' : ''}已執行 ${days} 天`)
     .replace(/(\d+)% used\b/g, '已使用 $1%')
     .replace(/([\d.]+ [GMKT]B) free\b/g, '可用 $1')
-    .replace(/(\d+)% remaining\b/g, '剩餘 $1%')
+    .replace(/(\d+)% (?:remaining|quota left)\b/g, '剩餘 $1%')
+    .replace(/^Quota unknown\b/, '額度未知')
+    .replace(/^Quota used up · resumes when the window resets/, '額度已用完，重置後恢復')
+    .replace(/^(.+?) answered with (.+)$/, '$1 已用 $2 回應')
     .replace(/^priority (\d+) · /, '優先順序 $1 · ')
     .replace(/^mirror of (.+?) · /, '$1 的鏡像 · ')
     .replace(/^reported by host agent/, '由主機代理程式回報')
@@ -390,7 +390,7 @@ function statusLabel(target) {
 
 function slaSummary(target, data) {
   const history = historyFor(target.id, data.history24h);
-  const day = history.uptime === null ? '—' : pct(history.uptime);
+  const day = pct(history.uptime);
   const windows = (data.uptime || {})[target.id] || {};
   const preferred = windows.d30?.uptime != null ? windows.d30 : windows.d7;
   // A cached long-term aggregate may lag a failed check. Prefer the rolling
@@ -406,7 +406,7 @@ function slaSummary(target, data) {
     return t('windowTip', pct(window.uptime), window.observedDays || 0, window.windowDays || 0);
   };
   const periods = [[t('hours24'), day], ...[7, 30, 90].map((days) => [t('days', days), windowTip(windows[`d${days}`])])];
-  return { bars: history.bars, value: long || day, label: long ? label : t('hours24'), periods };
+  return { bars: history.bars, value: long || day, label: long ? label : t('hours24'), periods, fallback: unconfirmed(preferred) };
 }
 
 // The status API reports half-hour buckets, not exact incident times.
@@ -435,13 +435,15 @@ function monitorRow(target, data, ctx) {
   const latency = !target.up && !target.statusCode
     ? `<strong>—</strong><span>${esc(t('noResponse'))}</span>`
     : `<strong>${number(target.latencyMs)} ms</strong><span>${esc(t('response'))}</span>`;
+  const metricLabel = sla.value === '—' ? t('noHistory') : sla.label + ' ' + t('availability');
   const id = `history-${encodeURIComponent(target.id)}`;
   return `<article class="monitor ${label.state}" id="product-${esc(target.id)}" tabindex="-1">
     <div class="monitor-name"><a href="${esc(target.url)}" rel="noopener">${esc(target.name)}</a><span title="${esc(sub)}">${esc(sub)}</span></div>
     <button type="button" class="history-toggle" aria-expanded="false" aria-controls="${id}" aria-label="${esc(target.name)} · ${esc(t('history'))}">${barsHtml(sla.bars, ctx.anchor)}</button>
     <div class="metric latency">${latency}</div>
-    <div class="metric uptime"><strong>${esc(sla.value)}</strong><span>${sla.value === '—' ? esc(t('noHistory')) : esc(sla.label + ' ' + t('availability'))}</span></div>
+    <div class="metric uptime"><strong>${esc(sla.value)}</strong><span>${esc(metricLabel)}</span></div>
     ${pill(label.state, label.text)}
+    ${sla.fallback ? `<span class="fallback">${esc(t('pendingStats'))}</span>` : ''}
     <div class="history-detail" id="${id}" hidden>${historyDetails(sla, ctx.anchor)}</div>
   </article>`;
 }
@@ -461,7 +463,9 @@ function renderProducts(data, ctx) {
   $('product-list').innerHTML = groups.map((group) => {
     const members = targets.filter((target) => (target.group || 'Other') === group);
     const healthy = members.filter((target) => target.up && !target.degraded).length;
-    const title = groups.length > 1 ? `<div class="group-title"><span>${esc(group)}</span><b>${esc(t('groupHealthy', healthy, members.length))}</b></div>` : '';
+    const localized = { Products: '產品', Operations: '維運', Other: '其他' };
+    const groupName = lang === ZH && Object.hasOwn(localized, group) ? localized[group] : group;
+    const title = groups.length > 1 ? `<div class="group-title"><span>${esc(groupName)}</span><b>${esc(t('groupHealthy', healthy, members.length))}</b></div>` : '';
     return title + members.map((target) => monitorRow(target, data, ctx)).join('');
   }).join('') || `<div class="empty">${esc(ctx.checked ? t('noTargets') : t('notChecked'))}</div>`;
   for (const id of open) {
@@ -618,7 +622,7 @@ function gatewayHostPanel(host, history) {
     if (host.inference) {
       const inference = host.inference;
       const timing = inference.latencyMs != null ? ` · ${(inference.latencyMs / 1000).toFixed(1)} s` : '';
-      rows.push(row(t('inferenceProbe'), `${inference.detail}${inference.up ? timing : ''} · ${ago(inference.checkedAt)} · ${t('every30')}`, inference.fresh ? inference.up : null, !inference.fresh ? t('stale') : inference.up ? t('answered') : t('failed')));
+      rows.push(row(t('inferenceProbe'), `${diagnostic(inference.detail)}${inference.up ? timing : ''} · ${ago(inference.checkedAt)} · ${t('every30')}`, inference.fresh ? inference.up : null, !inference.fresh ? t('stale') : inference.up ? t('answered') : t('failed')));
     }
     if (host.agent && !host.reportFresh) {
       rows.push(row(t('hostTelemetry'), host.reportReceivedAt ? t('agentLast', host.agent, ago(host.reportReceivedAt)) : t('agentNever', host.agent), false, t('stale')));
@@ -669,7 +673,7 @@ function collectIssues(data, remote, ctx) {
     ...data.targets.filter((item) => !item.up).map((item) => ({ name: item.name, detail: item.statusCode ? `HTTP ${item.statusCode} · ${item.detail}` : item.detail, level: 'down', rank: RANK.product, href: '#products', target: item.id, since: since(item.id) })),
     ...(data.heartbeats || []).filter((job) => !job.up).map((job) => ({ name: job.name, detail: diagnostic(job.detail), level: 'down', rank: RANK.job, href: '#jobs', since: since(job.id) })),
     ...data.targets.filter((item) => item.up && item.degraded).map((item) => ({ name: item.name, detail: diagnostic(item.degradedReason) || t('slowFallback'), level: 'warn', kind: 'slow', rank: RANK.warn, href: '#products', target: item.id })),
-    ...(data.certificates || []).filter((c) => c.ok && c.daysRemaining != null && c.daysRemaining <= certWarn).map((c) => ({ name: t('tlsCert', c.host), detail: expiryLabel(c.daysRemaining), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
+    ...(data.certificates || []).filter((c) => c.ok && c.daysRemaining != null && c.daysRemaining <= certWarn).map((c) => ({ name: t('tlsCert', c.host), detail: expiryLabel(c.daysRemaining), tlsExpired: c.daysRemaining < 0, level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
     ...(data.domains || []).filter((d) => d.ok && d.daysRemaining != null && d.daysRemaining <= domainWarn).map((d) => ({ name: t('domainReg', d.domain), detail: expiryLabel(d.daysRemaining), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
     ...Object.entries(data.alertDelivery || {}).filter(([, status]) => !deliveryOk(status)).map(([id, status]) => ({ name: id === 'incident' ? t('incidentDelivery') : t('alertDelivery', id), detail: status?.lastError || (status?.configured ? t('deliveryUnverified') : t('webhookMissing')), level: 'warn', kind: 'delivery', rank: RANK.warn, href: '#jobs' })),
   ].sort((a, b) => a.rank - b.rank);
@@ -682,8 +686,7 @@ function remoteIssues(remote, since) {
     const items = remote.filter((item) => item.agentId === agentId);
     const { host, fresh } = items[0];
     if (!fresh) {
-      const at = Date.parse(items[0].receivedAt || '');
-      issues.push({ name: t('agentOffline', host), unknown: items.length, detail: t('agentOfflineDetail', ago(items[0].receivedAt), items.length), level: 'down', rank: RANK.infra, href: '#infrastructure', since: Number.isFinite(at) ? { at, whole: false, approx: false } : null });
+      issues.push({ name: t('agentOffline', host), unknown: items.length, detail: t('agentOfflineDetail', ago(items[0].receivedAt), items.length), level: 'down', rank: RANK.infra, href: '#infrastructure' });
       continue;
     }
     issues.push(...items.filter((item) => !item.up).map((item) => ({ name: `${host} · ${item.name}`, detail: item.detail, level: 'down', rank: RANK.infra, href: '#infrastructure', since: since(item.id) })));
@@ -696,7 +699,7 @@ function groupIssues(issues) {
   const groups = [];
   const byKey = new Map();
   for (const issue of issues) {
-    const key = issue.level === 'down' && !issue.unknown && issue.detail ? `${issue.rank}|${issue.detail}` : null;
+    const key = issue.level === 'down' && !issue.unknown && issue.detail ? `${issue.href}|${issue.detail}` : null;
     const existing = key && byKey.get(key);
     if (existing) { existing.members.push(issue); continue; }
     const group = { ...issue, members: [issue] };
@@ -717,14 +720,16 @@ function issueLink(issue) {
 }
 
 function alertCard(group) {
+  const section = navLinks.find((link) => link.hash === group.href)?.textContent;
+  const category = group.unknown ? t('tileRemote') : section;
   const cls = `alert ${group.unknown ? 'unknown' : group.level === 'warn' ? 'warn' : ''}`;
   const since = sinceText(group.members.length > 1 ? earliest(group.members) : group.since, receivedAt);
-  const timing = since || (group.level === 'down' ? t('noStart') : '');
+  const timing = since || (group.level === 'down' && !group.unknown ? t('noStart') : '');
   const sinceHtml = timing ? `<span class="since num">${esc(timing)}</span>` : '';
   if (group.members.length === 1) {
-    return `<a class="${cls}" href="${esc(issueLink(group))}">${alertIcon}<div><strong>${esc(group.name)}</strong><span class="alert-detail">${esc(group.detail || t('needsReview'))}</span></div>${sinceHtml}</a>`;
+    return `<a class="${cls}" href="${esc(issueLink(group))}">${alertIcon}<div><span class="alert-category">${esc(category)} ↗</span><strong>${esc(group.name)}</strong><span class="alert-detail">${esc(group.detail || t('needsReview'))}</span></div>${sinceHtml}</a>`;
   }
-  const id = `attention-group-${encodeURIComponent(JSON.stringify([group.rank, ...group.members.map((member) => member.name)]))}`;
+  const id = `attention-group-${encodeURIComponent(JSON.stringify([group.href, ...group.members.map((member) => member.name)]))}`;
   const names = group.members.map((member) => member.name);
   const sameTime = group.members.every((member) => sinceText(member.since, receivedAt) === since);
   const preview = group.rank === RANK.product ? `<span class="affected-preview">${esc(t('groupNames', names, names.length))}</span>` : '';
@@ -747,6 +752,7 @@ function tile(id, { up, total, slow = 0, unknown = 0 }) {
   const down = total - up - unknown;
   const notes = [down && t('failedCount', down), slow && t('slowCount', slow), unknown && t('unknownChecks', unknown)].filter(Boolean);
   const summary = $(`summary-${id}`);
+  if (id === 'public') summary.previousElementSibling.textContent = t(slow ? 'responded' : 'tilePublic');
   const meter = $(`meter-${id}`);
   const tile = meter.closest('.stat-tile');
   summary.innerHTML = total ? `${up}<small> / ${total}</small>` : '–';
@@ -803,7 +809,7 @@ function warnSummary(warn) {
     count('delivery') && t('warnDelivery', count('delivery')),
     other && t('warnOther', other),
   ].filter(Boolean);
-  return `${t('list', parts)}${t('warnTail')}`;
+  return [t('list', parts), warn.some((issue) => issue.tlsExpired) && t('tlsRisk')].filter(Boolean).join(' · ');
 }
 
 function renderGlobal(data, remote, issues, ctx) {
@@ -826,7 +832,9 @@ function renderGlobal(data, remote, issues, ctx) {
     setHero('pending', t('pendingTitle'), t('pendingDetail'));
   } else if (data.maintenance) {
     const end = Date.parse(data.maintenance.end);
-    const timing = Number.isFinite(end) ? t('ends', dateTime(end)) : '';
+    const timing = Number.isFinite(end) ? t('ends', new Date(end).toLocaleString(locale(), {
+      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+    })) : '';
     const effects = impact && `${t('currentImpact')} · ${impact}`;
     setHero('maintenance', t('maintenanceTitle'), [effects, data.maintenance.reason, t('during'), timing].filter(Boolean).join('\n'));
   } else if (down.length && !other && !unavailable) {
