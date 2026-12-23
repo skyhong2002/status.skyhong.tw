@@ -54,6 +54,8 @@ try {
     assert.equal(await page.locator('.latency').isVisible(), true);
     assert.equal(await page.textContent('.uptime strong'), '99.99%');
     const history = page.locator('.history-toggle');
+    assert.match(await history.innerText(), /Failures in 1 bar · 1 bar without data/);
+    assert.match(await history.innerText(), /History/);
     await history.press('Enter');
     assert.equal(await page.locator('.history-detail li').count(), 2);
     await page.click('#docker-list .more');
@@ -67,6 +69,7 @@ try {
     assert.equal(await page.textContent('#remote-total'), '1/1');
     await page.clock.setFixedTime(now);
     assert.equal(await page.textContent('#global-title'), 'Unable to refresh status');
+    assert.match(await page.textContent('#summary a:first-child'), /Last known/);
     assert.equal(await page.locator('.history-detail').isVisible(), true);
     await update({ ...data, checkedAt: new Date(now - 240_000).toISOString() });
     assert.equal(await page.textContent('#global-title'), 'Status data out of date');
@@ -76,6 +79,8 @@ try {
     assert.equal(await page.textContent('#global-title'), 'Some monitoring data is unavailable');
     assert.equal(await page.textContent('#remote-total'), '1/2');
     assert.equal(await page.locator('#attention .unknown').count(), 1);
+    await page.locator('#attention .unknown').press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'check-remote-silent:disk');
     await page.clock.setFixedTime(now + 3_600_000);
     await update(null);
     assert.equal(await page.locator('#attention .unknown .since').count(), 0);
@@ -90,6 +95,7 @@ try {
     assert.equal(await page.locator('details[open] li').count(), 2);
     await update({ ...data, services: [], errors: ['Docker status temporarily unavailable'] });
     assert.equal(await page.textContent('#global-title'), 'Some monitoring data is unavailable');
+    assert.equal(await page.textContent('#summary-docker + .tile-note'), 'Unknown');
     await update({ ...data, certificates: [
       { host: 'a.example', ok: true, daysRemaining: -1 },
       { host: 'b.example', ok: true, daysRemaining: 0 },
@@ -102,6 +108,26 @@ try {
     ] });
     assert.equal(await page.locator('#attention .alert').count(), 1);
     assert.match(await page.textContent('#cert-list .row:first-child'), /may block HTTPS/);
+    await page.click('#attention a');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'check-cert-expired.example');
+    // A linked heartbeat below the fold must be readable on arrival and after a poll or reload.
+    const heartbeats = Array.from({ length: 12 }, (_, i) => ({
+      id: '工作 ' + i, name: 'Worker ' + i, up: i !== 10, detail: i === 10 ? 'Late' : 'OK',
+    }));
+    await update({ ...data, heartbeats });
+    const late = page.locator('#jobs-list .row').nth(10);
+    assert.equal(await late.isVisible(), false);
+    await page.locator('#attention a').press('Enter');
+    for (const step of ['link', 'poll', 'reload']) {
+      if (step === 'poll') await page.evaluate(() => refresh());
+      if (step === 'reload') await page.reload();
+      await late.waitFor({ state: 'visible' });
+      assert.ok(await late.evaluate((el) => document.activeElement === el &&
+        el.getBoundingClientRect().top >= document.querySelector('.site-header').getBoundingClientRect().bottom &&
+        el.getBoundingClientRect().bottom <= innerHeight), step);
+    }
+    await page.click('#docker-list .more');
+    await page.locator('.history-toggle').press('Enter');
     await update({ ...data, targets: [{ ...target, up: false, detail: 'Timeout' }], uptime: { demo: { d30: { uptime: 100 } } } });
     assert.equal(await page.textContent('.uptime strong'), '99.99%');
     await page.click('#attention a');
@@ -118,6 +144,29 @@ try {
     await update({ ...data, gateway: { hosts: [host], checks: [] } });
     const gateway = await page.textContent('#gateway-hosts');
     for (const phrase of ['剩餘 72%', '剩餘 72.5%', '額度未知', '額度已用完']) assert.ok(gateway.includes(phrase));
+    const probe = { id: 'gateway:Node:probe', name: 'Node · listener', up: true, detail: 'OK' };
+    const shared = { id: 'gateway:quota:weekly', name: 'Gateway · Weekly', up: false, detail: '93% used' };
+    await update({ ...data, gateway: {
+      hosts: [{ ...host, checks: [probe] }, { name: 'Retired', enabled: false, checks: [] }],
+      checks: [probe, shared],
+    } });
+    assert.equal(await page.textContent('#summary-gateway'), '1 / 2');
+    assert.deepEqual(await page.locator('#gateway-breakdown dd').allTextContents(), ['1/2', '1/1', '0/1']);
+    assert.match(await page.textContent('#gateway-breakdown-note'), /主機檢查 1 項 .*共享檢查 1 項 .*全部 2 項/);
+    await page.locator('#attention a').press('Enter');
+    const sharedRow = page.locator('[id="check-gateway-gateway:quota:weekly"]');
+    await sharedRow.waitFor({ state: 'visible' });
+    await page.evaluate(() => refresh());
+    assert.ok(await sharedRow.evaluate((el) => el === document.activeElement && el.getClientRects().length > 0));
+    assert.match(await sharedRow.innerText(), /93%/);
+    await page.click('#lang-toggle');
+    assert.ok(await sharedRow.isVisible());
+    await update({ ...data, gateway: {
+      hosts: [{ ...host, checks: [{ up: true }] }],
+      checks: [probe, { ...shared, id: 'legacy', up: true }],
+    } });
+    assert.match(await page.textContent('#gateway-breakdown-note'), /difference of 1/);
+    assert.deepEqual(await page.locator('#gateway-check-list .group-title span').allTextContents(), ['Host not confirmed']);
     snapshot = { ...data, targets: [{ ...target, id: '示範 demo' }] };
     await page.goto('https://status.test/#product-' + encodeURIComponent('示範 demo'));
     await page.reload();

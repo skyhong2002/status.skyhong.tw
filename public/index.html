@@ -93,7 +93,7 @@
           <span class="section-meta" data-i18n="infraMeta">唯讀代理程式 · 每分鐘更新</span>
         </div>
         <div class="panel-grid">
-          <article class="panel" id="docker-panel">
+          <article class="panel" id="docker-panel" tabindex="-1">
             <div class="panel-head"><div><span class="kicker">skyhong.tw</span><h3 data-i18n="dockerTitle">Docker 服務</h3></div><strong class="panel-count" id="docker-total">–</strong></div>
             <div class="list" id="docker-list"></div>
           </article>
@@ -143,6 +143,14 @@
           <div><span class="eyebrow">CLIProxyAPI</span><h2 data-i18n="gatewayTitle">AI 閘道</h2></div>
           <span class="section-meta" id="gateway-policy"></span>
         </div>
+        <article class="panel gateway-overview" id="gateway-overview" hidden>
+          <dl class="gateway-breakdown" id="gateway-breakdown"></dl>
+          <p class="gateway-note" id="gateway-breakdown-note"></p>
+          <details id="gateway-checks">
+            <summary><span class="disclosure"><span id="gateway-checks-show">查看全部檢查</span><span data-i18n="gatewayHideChecks">收合檢查清單</span></span></summary>
+            <div class="list" id="gateway-check-list"></div>
+          </details>
+        </article>
         <div class="panel-grid gateway-grid">
           <div class="gateway-hosts" id="gateway-hosts"></div>
           <article class="panel">

@@ -24,8 +24,9 @@ const STRINGS = {
     navProducts: '產品', navInfra: '基礎設施', navJobs: '排程工作', navExpiry: '到期', navGateway: 'AI 閘道',
     loading: '載入中…', checking: '正在檢查所有系統', fetching: '正在取得目前的服務狀態。',
     tlsRisk: '憑證已過期，可能無法透過 HTTPS 連線。', passed: '通過檢查的端點', operator: '維護公告', unknown: '未知', warning: '提醒',
-    previous: '上次', noStart: '開始時間未知', affectedNames: '受影響的端點', currentImpact: '目前影響',
-    failedCount: (n) => `${n} 故障`, fromBin: (time, age) => `首個異常時段 ${time}（約 ${age}前）`,
+    healthyCount: (n) => `${n} 正常`, previous: '上次', noStart: '開始時間未知', affectedNames: '受影響的端點', currentImpact: '目前影響',
+    failedCount: (n) => `${n} 故障`, fromBin: (time, age) => `首個異常時段 ${time}（距時段開始 ${age}）`,
+    historyAction: '歷史紀錄', failedBins: (n) => `${n} 格有失敗`, missingBins: (n) => `${n} 格無資料`,
     lastKnown: (at) => `上次紀錄 · ${at}`, noHistory: '尚無歷史資料', pendingStats: '長期統計待確認',
     impact: (n, total) => `${total} 個公開端點中有 ${n} 個無法使用`,
     unknownChecks: (n) => `${n} 項未知`, warnings: (n) => `${n} 項提醒`,
@@ -95,6 +96,12 @@ const STRINGS = {
     notMonitored: '未監控', disabledInHosts: '已在 hosts.json 停用', over24h: (pct) => `24 小時 ${pct}`,
     accountHidden: '帳號已隱藏', refreshed: (ago) => `${ago}更新`, codexCredential: 'Codex 憑證', inferenceProbe: '推論探測', every30: '每 30 分鐘',
     hostTelemetry: '主機遙測', agentLast: (agent, ago) => `${agent} 代理程式上次回報：${ago}`, agentNever: (agent) => `${agent} 代理程式尚未回報`,
+    gatewayTotal: '全部檢查', gatewayShared: '共享檢查', gatewayGap: '差額（來源未確認）', gatewayUnattributed: '歸屬未確認', gatewayCheckCount: (n) => `${n} 項`,
+    gatewayHostCount: (up, total) => `檢查 ${up}/${total}`, gatewayShowChecks: (n) => `查看全部 ${n} 項檢查`, gatewayHideChecks: '收合檢查清單',
+    gatewaySum: (hosts, shared, total) => `主機檢查 ${hosts} 項 + 共享檢查 ${shared} 項 = 全部 ${total} 項。${shared ? '訂閱用量、上游模型等共享檢查只計一次。' : ''}`,
+    gatewayNoIds: (hosts, shared, total, gap) => `全部 ${total} 項，主機合計 ${hosts} 項${shared ? `、共享 ${shared} 項` : ''}，${gap < 0 ? `比全部清單多 ${-gap} 項` : `差額 ${gap} 項`}。這份資料的主機檢查缺少識別碼，無法逐項對應主機${gap ? '，也無法確認差額的來源' : ''}。`,
+    gatewayMismatch: '主機檢查與全部清單無法完全對應。無法判定的項目列為「歸屬未確認」。',
+    gatewayUncounted: (hosts) => `${hosts} 的主機遙測中斷，部分由代理程式回報的檢查暫不計入總數。`,
     gatewayHost: '閘道主機', hostOff: '閘道主機 · 關閉', hostDrift: '閘道主機 · 設定不一致',
     policy: (rev) => `政策 ${rev}`, policyUnknown: '政策未知', hostCount: (n) => `${n} 台主機`, onePerHost: '每台主機一個閘道',
     resets: (date, until) => `${date} 重置 · ${until}`,
@@ -112,8 +119,9 @@ const STRINGS = {
     navProducts: 'Products', navInfra: 'Infrastructure', navJobs: 'Jobs', navExpiry: 'Expiry', navGateway: 'AI gateway',
     loading: 'Loading…', checking: 'Checking systems', fetching: 'Retrieving the latest status.',
     tlsRisk: 'An expired certificate may block HTTPS access.', passed: 'Passing probes', operator: 'Operator notice', unknown: 'Unknown', warning: 'Warning',
-    previous: 'Last known', noStart: 'Start unknown', affectedNames: 'Affected endpoints', currentImpact: 'Current impact',
-    failedCount: (n) => `${n} down`, fromBin: (time, age) => `First seen ${time} (~${age} ago)`,
+    healthyCount: (n) => `${n} healthy`, previous: 'Last known', noStart: 'Start unknown', affectedNames: 'Affected endpoints', currentImpact: 'Current impact',
+    failedCount: (n) => `${n} down`, fromBin: (time, age) => `First failure in ${time} · interval began ${age} ago`,
+    historyAction: 'History', failedBins: (n) => `Failures in ${n} bar${n === 1 ? '' : 's'}`, missingBins: (n) => `${n} bar${n === 1 ? '' : 's'} without data`,
     lastKnown: (at) => `Last known · ${at}`, noHistory: 'No history yet', pendingStats: 'Long-term data unconfirmed',
     impact: (n, total) => `${n} of ${total} public endpoints unavailable`,
     unknownChecks: (n) => `${n} unknown`, warnings: (n) => `${n} ${n === 1 ? 'warning' : 'warnings'}`,
@@ -175,6 +183,12 @@ const STRINGS = {
     notMonitored: 'Not monitored', disabledInHosts: 'Disabled in hosts.json', over24h: (pct) => `${pct} over 24 h`,
     accountHidden: 'account hidden', refreshed: (ago) => `refreshed ${ago}`, codexCredential: 'Codex credential', inferenceProbe: 'Inference probe', every30: 'every 30 min',
     hostTelemetry: 'Host telemetry', agentLast: (agent, ago) => `${agent} agent last reported ${ago}`, agentNever: (agent) => `${agent} agent has not reported`,
+    gatewayTotal: 'All checks', gatewayShared: 'Shared checks', gatewayGap: 'Difference (source unknown)', gatewayUnattributed: 'Host not confirmed', gatewayCheckCount: (n) => `${n} ${Math.abs(n) === 1 ? 'check' : 'checks'}`,
+    gatewayHostCount: (up, total) => `${up}/${total} checks`, gatewayShowChecks: (n) => (n === 1 ? 'Show the only check' : `Show all ${n} checks`), gatewayHideChecks: 'Hide checks',
+    gatewaySum: (hosts, shared, total) => `${hosts} host + ${shared} shared = ${total} in total.${shared ? ' Shared checks such as usage and upstream availability count once across hosts.' : ''}`,
+    gatewayNoIds: (hosts, shared, total, gap) => `${total} in total. Hosts add up to ${hosts}${shared ? `, shared to ${shared}` : ''}, ${gap < 0 ? `${-gap} more than the full list` : `a difference of ${gap}`}. Host checks in this data have no identifiers, so checks cannot be matched to hosts${gap ? ' and the source of the difference is unknown' : ''}.`,
+    gatewayMismatch: 'Host checks and the full list do not fully match. Anything undetermined is listed as “Host not confirmed”.',
+    gatewayUncounted: (hosts) => `Host telemetry is down for ${hosts}. Some agent-reported checks are left out of the total for now.`,
     gatewayHost: 'Gateway host', hostOff: 'Gateway host · off', hostDrift: 'Gateway host · config drift',
     policy: (rev) => `Policy ${rev}`, policyUnknown: 'Policy unknown', hostCount: (n) => `${n} ${n === 1 ? 'host' : 'hosts'}`, onePerHost: 'one gateway per host',
     resets: (date, until) => `Resets ${date} · ${until}`,
@@ -297,11 +311,8 @@ document.addEventListener('click', (event) => {
   if (!button) return;
   const list = button.parentElement;
   const expanded = !expandedLists.has(list.id);
-  if (expanded) expandedLists.add(list.id); else expandedLists.delete(list.id);
+  setListExpanded(list, expanded);
   const extra = list.querySelectorAll('[data-extra]');
-  for (const item of extra) item.hidden = !expanded;
-  button.setAttribute('aria-expanded', String(expanded));
-  button.textContent = expanded ? t('fewer') : t('showMore', extra.length);
   // The button moves down the page on expansion. Start reading at the new rows.
   if (expanded) {
     const first = extra[0].querySelector('summary') || extra[0];
@@ -310,6 +321,15 @@ document.addEventListener('click', (event) => {
     extra[0].scrollIntoView({ block: 'nearest' });
   } else button.scrollIntoView({ block: 'nearest' });
 });
+
+function setListExpanded(list, expanded) {
+  if (expanded) expandedLists.add(list.id); else expandedLists.delete(list.id);
+  const extra = list.querySelectorAll('[data-extra]');
+  for (const item of extra) item.hidden = !expanded;
+  const button = list.querySelector('button.more');
+  button.setAttribute('aria-expanded', String(expanded));
+  button.textContent = expanded ? t('fewer') : t('showMore', extra.length);
+}
 
 function collapse(id, items, limit) {
   if (items.length <= limit + 1) return items.join('');
@@ -364,6 +384,19 @@ function barsHtml(bars, anchor) {
     const from = start + index * BIN_MS;
     return `<i class="${status}" title="${intervalLabel(from, from + BIN_MS)} · ${esc(label[status])}"></i>`;
   }).join('')}</span>`;
+}
+
+function historyControl(sla, anchor, name, id) {
+  const failed = sla.bars.filter((state) => state === 'down').length;
+  const missing = sla.bars.filter((state) => state === 'empty').length;
+  const flags = [failed && t('failedBins', failed), missing && t('missingBins', missing)].filter(Boolean).join(' · ');
+  const label = [name, t('historyAction'), t('history'), flags].filter(Boolean).join(' · ');
+  return `<button type="button" class="history-toggle" aria-expanded="false" aria-controls="${id}" aria-label="${esc(label)}">
+    ${barsHtml(sla.bars, anchor)}
+    <span class="history-caption"><span class="num">−24 h → ${timeOfDay(anchor)}</span>
+      ${flags ? `<b class="${failed ? 'failures' : ''}">${esc(flags)}</b>` : ''}
+      <span class="history-action">${esc(t('historyAction'))}</span>
+    </span></button>`;
 }
 
 // Translate only known monitoring templates. Keep free-form technical diagnostics intact.
@@ -448,7 +481,7 @@ function monitorRow(target, data, ctx) {
   const id = `history-${encodeURIComponent(target.id)}`;
   return `<article class="monitor ${label.state}" id="product-${esc(target.id)}" tabindex="-1">
     <div class="monitor-name"><a href="${esc(target.url)}" rel="noopener">${esc(target.name)}</a><span title="${esc(sub)}">${esc(sub)}</span></div>
-    <button type="button" class="history-toggle" aria-expanded="false" aria-controls="${id}" aria-label="${esc(target.name)} · ${esc(t('history'))}">${barsHtml(sla.bars, ctx.anchor)}</button>
+    ${historyControl(sla, ctx.anchor, target.name, id)}
     <div class="metric latency">${latency}</div>
     <div class="metric uptime"><strong>${esc(sla.value)}</strong><span>${esc(metricLabel)}</span></div>
     ${pill(label.state, label.text)}
@@ -494,9 +527,18 @@ function meterHtml(detail) {
   return `<i class="meter" title="${esc(t('used', value))}"><b class="${level}" style="width:${value}%"></b></i>`;
 }
 
+// Use stable public check keys, never display names, diagnostics or timestamps.
+function checkAnchor(kind, key) {
+  return `check-${kind}-${String(key).toWellFormed()}`;
+}
+
+function anchorAttrs(id) {
+  return id ? ` id="${esc(id)}" tabindex="-1"` : '';
+}
+
 function row(name, sub, up, label, options = {}) {
   const tag = options.tag ? `<em class="tag">${esc(options.tag)}</em>` : '';
-  return `<div class="row" data-key="${esc(options.key ?? name)}"><div><strong>${esc(name)}</strong><span title="${esc(sub)}">${tag}${esc(sub)}</span></div><div class="row-right">${options.meter || ''}${pill(toState(up), label)}</div></div>`;
+  return `<div class="row"${anchorAttrs(options.anchor)} data-key="${esc(options.key ?? name)}"><div><strong>${esc(name)}</strong><span title="${esc(sub)}">${tag}${esc(sub)}</span></div><div class="row-right">${options.meter || ''}${pill(toState(up), label)}</div></div>`;
 }
 
 function setCount(id, up, total, level = 'bad') {
@@ -508,7 +550,7 @@ function setCount(id, up, total, level = 'bad') {
 
 function renderInfrastructure(data, remote) {
   const services = [...data.services].sort((a, b) => Number(a.up) - Number(b.up) || a.name.localeCompare(b.name));
-  renderList('docker-list', services.map((item) => row(item.name, diagnostic(item.detail), item.stopped ? null : item.up, item.stopped ? t('stopped') : item.up ? t('running') : t('down'), { key: item.id, tag: item.kind === 'Swarm service' ? t('tagSwarm') : t('tagContainer') })), data.errors?.length ? t('collector') : t('noDocker'));
+  renderList('docker-list', services.map((item) => row(item.name, diagnostic(item.detail), item.stopped ? null : item.up, item.stopped ? t('stopped') : item.up ? t('running') : t('down'), { anchor: checkAnchor('docker', item.id), key: item.id, tag: item.kind === 'Swarm service' ? t('tagSwarm') : t('tagContainer') })), data.errors?.length ? t('collector') : t('noDocker'));
   const hosts = [...new Set(remote.map((item) => item.host))];
   // Keep the host label with its first check, even at the fold.
   const rows = hosts.flatMap((host) => {
@@ -516,7 +558,7 @@ function renderInfrastructure(data, remote) {
     const healthy = items.filter((item) => item.up).length;
     const heading = `<div class="group-title"><span>${esc(host)}</span><b>${healthy}/${items.length}</b></div>`;
     return items.map((item, index) => {
-      const check = row(item.name, diagnostic(item.detail), item.fresh ? item.up : null, !item.fresh ? t('stale') : item.up ? t('running') : t('down'), { key: item.id, tag: item.kind === 'Host metric' ? t('tagHost') : null, meter: item.kind === 'Host metric' ? meterHtml(item.detail) : '' });
+      const check = row(item.name, diagnostic(item.detail), item.fresh ? item.up : null, !item.fresh ? t('stale') : item.up ? t('running') : t('down'), { anchor: checkAnchor('remote', item.id), key: item.id, tag: item.kind === 'Host metric' ? t('tagHost') : null, meter: item.kind === 'Host metric' ? meterHtml(item.detail) : '' });
       return index ? check : `<div class="host-start" data-key="${esc(item.id)}">${heading}${check}</div>`;
     });
   });
@@ -535,11 +577,11 @@ function expiryLabel(days) {
   return days === 0 ? t('expiresSoon') : t('expiresIn', days);
 }
 
-function expiryRow(name, sub, days, known, warnDays, scaleDays) {
+function expiryRow(kind, name, sub, days, known, warnDays, scaleDays) {
   const danger = Math.ceil(warnDays / 3);
   const level = !known ? 'unknown' : days <= danger ? 'bad' : days <= warnDays ? 'warn' : '';
   const meter = known ? `<i class="meter" title="${esc(days > 0 ? t('daysRemaining', days) : expiryLabel(days))}"><b class="${level}" style="width:${Math.max(3, Math.min(100, (days / scaleDays) * 100))}%"></b></i>` : '';
-  return `<div class="row" data-key="${esc(name)}"><div><strong>${esc(name)}</strong><span title="${esc(sub)}">${esc(sub).replace(/\d{4}-\d\d-\d\d/g, '<span class="date">$&</span>')}</span></div><div class="row-right">${meter}<b class="days ${level}">${known ? esc(days > 0 ? t('days', number(days)) : expiryLabel(days)) : esc(t('unknownDays'))}</b></div></div>`;
+  return `<div class="row"${anchorAttrs(checkAnchor(kind, name))} data-key="${esc(name)}"><div><strong>${esc(name)}</strong><span title="${esc(sub)}">${esc(sub).replace(/\d{4}-\d\d-\d\d/g, '<span class="date">$&</span>')}</span></div><div class="row-right">${meter}<b class="days ${level}">${known ? esc(days > 0 ? t('days', number(days)) : expiryLabel(days)) : esc(t('unknownDays'))}</b></div></div>`;
 }
 
 function expiryCount(id, items, warnDays) {
@@ -556,11 +598,11 @@ function renderCertificates(data, ctx) {
   const domains = [...(data.domains || [])].sort(byUrgency);
   renderList('cert-list', certs.map((c) => {
     const detail = c.ok ? `${c.issuer || t('certificate')} · ${t('validUntil', c.validTo || '')}` : (c.error || t('checkFailed'));
-    if (expiredCertificate(c)) return row(c.host, `${t('tlsRisk')} ${detail}`, false, t('expired'));
-    return expiryRow(c.host, detail, c.daysRemaining, c.ok && c.daysRemaining != null, certWarn, 90);
+    if (expiredCertificate(c)) return row(c.host, `${t('tlsRisk')} ${detail}`, false, t('expired'), { anchor: checkAnchor('cert', c.host) });
+    return expiryRow('cert', c.host, detail, c.daysRemaining, c.ok && c.daysRemaining != null, certWarn, 90);
   }), ctx.checked ? t('noCerts') : t('notChecked'));
   renderList('domain-list', domains.map((d) => expiryRow(
-    d.domain,
+    'domain', d.domain,
     d.ok ? t('expires', d.expiryDate || '') : (d.supported === false ? t('expiryUnpublished') : (d.error || t('checkFailed'))),
     d.daysRemaining, d.ok && d.daysRemaining != null, domainWarn, 365,
   )), ctx.checked ? t('noDomains') : t('notChecked'));
@@ -586,9 +628,9 @@ function renderJobs(data) {
   const period = (seconds) => (seconds >= 86400 && seconds % 86400 === 0 ? t('every', seconds / 86400, 'd') : seconds >= 3600 ? t('every', Math.round(seconds / 3600), 'h') : t('every', Math.round(seconds / 60), 'min'));
   renderList('jobs-list', jobs.map((job) => row(job.name,
     [diagnostic(job.detail), job.schedule, job.successOnly ? t('successEventOnly', job.deadlineSeconds / 3600) : null].filter(Boolean).join(' · '),
-    job.up, job.up ? t('onTime') : t('late'), { key: job.id, tag: job.periodSeconds ? period(job.periodSeconds) : null })), t('noHeartbeats'));
+    job.up, job.up ? t('onTime') : t('late'), { anchor: checkAnchor('job', job.id), key: job.id, tag: job.periodSeconds ? period(job.periodSeconds) : null })), t('noHeartbeats'));
   // An unverified webhook is a warning (as in the attention list), not an outage.
-  renderList('delivery-list', deliveries.map((delivery) => row(delivery.name, delivery.detail, delivery.up || 'warn', delivery.up ? t('verified') : t('unverified'), { key: delivery.id, tag: 'Discord webhook' })), t('noDelivery'));
+  renderList('delivery-list', deliveries.map((delivery) => row(delivery.name, delivery.detail, delivery.up || 'warn', delivery.up ? t('verified') : t('unverified'), { anchor: checkAnchor('delivery', delivery.id), key: delivery.id, tag: 'Discord webhook' })), t('noDelivery'));
   setCount('jobs-total', jobs.filter((job) => job.up).length, jobs.length);
   setCount('delivery-total', deliveries.filter((delivery) => delivery.up).length, deliveries.length, 'warn');
 }
@@ -643,7 +685,62 @@ function gatewayHostPanel(host, history) {
   }
   const kicker = !host.enabled ? t('hostOff') : host.configRevisionMatches === false ? t('hostDrift') : t('gatewayHost');
   const note = host.note ? `<span class="panel-note">${esc(host.note)}</span>` : '';
-  return `<article class="panel"><div class="panel-head"><div><span class="kicker">${esc(kicker)}</span><h3>${esc(host.name)}</h3>${note}</div><strong class="panel-count ${host.enabled && up < total ? 'bad' : ''}">${host.enabled ? `${up}/${total}` : esc(t('off'))}</strong></div><div class="list">${rows.join('') || `<div class="empty">${esc(t('noGateway'))}</div>`}</div></article>`;
+  return `<article class="panel"><div class="panel-head"><div><span class="kicker">${esc(kicker)}</span><h3>${esc(host.name)}</h3>${note}</div><strong class="panel-count ${host.enabled && up < total ? 'bad' : ''}">${esc(host.enabled ? t('gatewayHostCount', up, total) : t('off'))}</strong></div><div class="list">${rows.join('') || `<div class="empty">${esc(t('noGateway'))}</div>`}</div></article>`;
+}
+
+// Checks gateway.mjs adds once for the whole fleet, outside every host's own list.
+const SHARED_GATEWAY_CHECK = /^gateway:(?:quota-telemetry$|quota-account$|quota:|upstream:)/;
+
+// Reconcile the flat list (the summary tile) with the per-host counts. Ownership comes only
+// from ids listed under a host; without them, report the difference instead of guessing.
+function renderGatewayChecks(gateway) {
+  const checks = gateway.checks || [];
+  const live = gateway.hosts.filter((host) => host.enabled);
+  const hostChecks = live.flatMap((host) => host.checks);
+  const owned = new Set(hostChecks.map((check) => check.id).filter(Boolean));
+  const listed = new Set(checks.map((check) => check.id));
+  const shared = checks.filter((check) => !owned.has(check.id) && SHARED_GATEWAY_CHECK.test(check.id));
+  const unattributed = checks.filter((check) => !owned.has(check.id) && !shared.includes(check));
+  const gap = checks.length - hostChecks.length - shared.length;
+  $('gateway-overview').hidden = !checks.length && !hostChecks.length;
+
+  const passing = (items) => items.filter((check) => check.up).length;
+  const ratio = (items) => `${passing(items)}/${items.length}`;
+  const cell = (label, value, state = '') => `<div class="${state}"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+  const counted = (label, items) => cell(label, ratio(items), passing(items) < items.length ? 'bad' : '');
+  $('gateway-breakdown').innerHTML = [
+    counted(t('gatewayTotal'), checks),
+    ...live.map((host) => counted(host.name, host.checks)),
+    shared.length ? counted(t('gatewayShared'), shared) : '',
+    gap ? cell(t('gatewayGap'), t('gatewayCheckCount', gap), 'unknown') : '',
+  ].join('');
+
+  const missingIds = hostChecks.some((check) => !check.id);
+  const mismatch = gap !== 0 || unattributed.length > 0 || hostChecks.some((check) => !listed.has(check.id));
+  const silent = live.filter((host) => host.agent && !host.reportFresh).map((host) => host.name);
+  const note = $('gateway-breakdown-note');
+  note.classList.toggle('stale', missingIds || mismatch || silent.length > 0);
+  note.textContent = [
+    missingIds ? t('gatewayNoIds', hostChecks.length, shared.length, checks.length, gap)
+      : mismatch ? t('gatewayMismatch') : t('gatewaySum', hostChecks.length, shared.length, checks.length),
+    silent.length ? t('gatewayUncounted', t('list', silent)) : '',
+  ].filter(Boolean).join(' ');
+
+  // The <details> element itself is static, so polling never closes it.
+  $('gateway-checks').hidden = !checks.length;
+  $('gateway-checks-show').textContent = t('gatewayShowChecks', checks.length);
+  const groups = [
+    ...live.map((host) => {
+      const ids = new Set(host.checks.map((check) => check.id).filter(Boolean));
+      return [host.name, checks.filter((check) => ids.has(check.id))];
+    }),
+    [t('gatewayShared'), shared],
+    [t('gatewayUnattributed'), unattributed],
+  ];
+  $('gateway-check-list').innerHTML = groups.filter(([, items]) => items.length).map(([title, items]) =>
+    `<div class="group-title"><span>${esc(title)}</span><b>${ratio(items)}</b></div>` +
+    [...items].sort((a, b) => Number(a.up) - Number(b.up)).map((check) => row(check.name, localTimes(diagnostic(check.detail)), check.up, check.up ? t('operational') : t('down'),
+      { anchor: check.id ? checkAnchor('gateway', check.id) : null, key: check.id })).join('')).join('');
 }
 
 function renderGateway(data) {
@@ -652,6 +749,7 @@ function renderGateway(data) {
   if (!gateway) return;
   const live = gateway.hosts.filter((host) => host.enabled).length;
   $('gateway-policy').textContent = `${gateway.revision ? t('policy', gateway.revision) : t('policyUnknown')} · ${t('hostCount', live)} · ${t('onePerHost')}`;
+  renderGatewayChecks(gateway);
   $('gateway-hosts').innerHTML = gateway.hosts.map((host) => gatewayHostPanel(host, data.history24h)).join('');
 
   const usage = gateway.usage;
@@ -679,16 +777,16 @@ function collectIssues(data, remote, ctx) {
   const domainWarn = data.thresholds?.domainWarnDays ?? 30;
   const since = (id) => failingSince(id, data.history24h, ctx.anchor);
   return [
-    ...(data.errors?.length ? [{ name: t('incomplete'), detail: t('collector'), level: 'warn', kind: 'collector', rank: RANK.warn, href: '#infrastructure' }] : []),
-    ...data.services.filter((item) => !item.up).map((item) => ({ name: item.name, detail: diagnostic(item.detail), level: 'down', rank: RANK.infra, href: '#infrastructure', since: since(item.id) })),
+    ...(data.errors?.length ? [{ name: t('incomplete'), detail: t('collector'), level: 'warn', kind: 'collector', rank: RANK.warn, anchor: 'docker-panel', href: '#infrastructure' }] : []),
+    ...data.services.filter((item) => !item.up).map((item) => ({ name: item.name, detail: diagnostic(item.detail), level: 'down', rank: RANK.infra, href: '#infrastructure', anchor: checkAnchor('docker', item.id), since: since(item.id) })),
     ...remoteIssues(remote, since),
-    ...(data.gateway?.checks || []).filter((check) => !check.up).map((check) => ({ name: check.name, detail: localTimes(check.detail), level: 'down', rank: RANK.infra, href: '#ai-gateway', since: since(check.id) })),
-    ...data.targets.filter((item) => !item.up).map((item) => ({ name: item.name, detail: item.statusCode ? `HTTP ${item.statusCode} · ${item.detail}` : item.detail, level: 'down', rank: RANK.product, href: '#products', target: item.id, since: since(item.id) })),
-    ...(data.heartbeats || []).filter((job) => !job.up).map((job) => ({ name: job.name, detail: diagnostic(job.detail), level: 'down', rank: RANK.job, href: '#jobs', since: since(job.id) })),
-    ...data.targets.filter((item) => item.up && item.degraded).map((item) => ({ name: item.name, detail: diagnostic(item.degradedReason) || t('slowFallback'), level: 'warn', kind: 'slow', rank: RANK.warn, href: '#products', target: item.id })),
-    ...(data.certificates || []).filter((c) => expiredCertificate(c) || (c.ok && c.daysRemaining != null && c.daysRemaining <= certWarn)).map((c) => ({ name: t('tlsCert', c.host), detail: expiredCertificate(c) ? t('tlsRisk') : expiryLabel(c.daysRemaining), tlsExpired: expiredCertificate(c), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
-    ...(data.domains || []).filter((d) => d.ok && d.daysRemaining != null && d.daysRemaining <= domainWarn).map((d) => ({ name: t('domainReg', d.domain), detail: expiryLabel(d.daysRemaining), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
-    ...Object.entries(data.alertDelivery || {}).filter(([, status]) => !deliveryOk(status)).map(([id, status]) => ({ name: id === 'incident' ? t('incidentDelivery') : t('alertDelivery', id), detail: status?.lastError || (status?.configured ? t('deliveryUnverified') : t('webhookMissing')), level: 'warn', kind: 'delivery', rank: RANK.warn, href: '#jobs' })),
+    ...(data.gateway?.checks || []).filter((check) => !check.up).map((check) => ({ name: check.name, detail: localTimes(check.detail), level: 'down', rank: RANK.infra, href: '#ai-gateway', anchor: check.id ? checkAnchor('gateway', check.id) : 'gateway-checks', since: since(check.id) })),
+    ...data.targets.filter((item) => !item.up).map((item) => ({ name: item.name, detail: item.statusCode ? `HTTP ${item.statusCode} · ${item.detail}` : item.detail, level: 'down', rank: RANK.product, href: '#products', anchor: `product-${item.id}`, since: since(item.id) })),
+    ...(data.heartbeats || []).filter((job) => !job.up).map((job) => ({ name: job.name, detail: diagnostic(job.detail), level: 'down', rank: RANK.job, href: '#jobs', anchor: checkAnchor('job', job.id), since: since(job.id) })),
+    ...data.targets.filter((item) => item.up && item.degraded).map((item) => ({ name: item.name, detail: diagnostic(item.degradedReason) || t('slowFallback'), level: 'warn', kind: 'slow', rank: RANK.warn, href: '#products', anchor: `product-${item.id}` })),
+    ...(data.certificates || []).filter((c) => expiredCertificate(c) || (c.ok && c.daysRemaining != null && c.daysRemaining <= certWarn)).map((c) => ({ name: t('tlsCert', c.host), detail: expiredCertificate(c) ? t('tlsRisk') : expiryLabel(c.daysRemaining), anchor: checkAnchor('cert', c.host), tlsExpired: expiredCertificate(c), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
+    ...(data.domains || []).filter((d) => d.ok && d.daysRemaining != null && d.daysRemaining <= domainWarn).map((d) => ({ name: t('domainReg', d.domain), detail: expiryLabel(d.daysRemaining), anchor: checkAnchor('domain', d.domain), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
+    ...Object.entries(data.alertDelivery || {}).filter(([, status]) => !deliveryOk(status)).map(([id, status]) => ({ name: id === 'incident' ? t('incidentDelivery') : t('alertDelivery', id), detail: status?.lastError || (status?.configured ? t('deliveryUnverified') : t('webhookMissing')), level: 'warn', kind: 'delivery', rank: RANK.warn, anchor: checkAnchor('delivery', id), href: '#jobs' })),
   ].sort((a, b) => a.rank - b.rank);
 }
 
@@ -699,10 +797,10 @@ function remoteIssues(remote, since) {
     const items = remote.filter((item) => item.agentId === agentId);
     const { host, fresh } = items[0];
     if (!fresh) {
-      issues.push({ name: t('agentOffline', host), unknown: items.length, detail: t('agentOfflineDetail', ago(items[0].receivedAt), items.length), level: 'down', rank: RANK.unknown, href: '#infrastructure' });
+      issues.push({ name: t('agentOffline', host), unknown: items.length, detail: t('agentOfflineDetail', ago(items[0].receivedAt), items.length), level: 'down', rank: RANK.unknown, href: '#infrastructure', anchor: checkAnchor('remote', items[0].id) });
       continue;
     }
-    issues.push(...items.filter((item) => !item.up).map((item) => ({ name: `${host} · ${item.name}`, detail: item.detail, level: 'down', rank: RANK.infra, href: '#infrastructure', since: since(item.id) })));
+    issues.push(...items.filter((item) => !item.up).map((item) => ({ name: `${host} · ${item.name}`, detail: item.detail, level: 'down', rank: RANK.infra, href: '#infrastructure', anchor: checkAnchor('remote', item.id), since: since(item.id) })));
   }
   return issues;
 }
@@ -729,7 +827,7 @@ function earliest(members) {
 }
 
 function issueLink(issue) {
-  return issue.target ? '#product-' + encodeURIComponent(issue.target) : issue.href;
+  return issue.anchor ? '#' + encodeURIComponent(issue.anchor) : issue.href;
 }
 
 function alertCard(group) {
@@ -761,17 +859,19 @@ function renderAttention(issues) {
   $('attention').innerHTML = collapse('attention', groups.map(alertCard), ATTENTION_LIMIT);
 }
 
-function tile(id, { up, total, slow = 0, unknown = 0 }) {
+function tile(id, { up, total, slow = 0, unknown = 0, missing = false }) {
   const down = total - up - unknown;
-  const notes = [down && t('failedCount', down), slow && t('slowCount', slow), unknown && t('unknownChecks', unknown)].filter(Boolean);
+  const notes = [missing && t('unknown'), down && t('failedCount', down), slow && t('healthyCount', up - slow), slow && t('slowCount', slow), unknown && t('unknownChecks', unknown)].filter(Boolean);
   const summary = $(`summary-${id}`);
-  if (id === 'public') summary.previousElementSibling.textContent = t(slow ? 'passed' : 'tilePublic');
+  const label = summary.previousElementSibling;
+  const name = t(slow ? 'passed' : label.dataset.i18n);
+  label.textContent = document.body.classList.contains('historical') ? `${t('previous')} · ${name}` : name;
   const meter = $(`meter-${id}`);
   const tile = meter.closest('.stat-tile');
   summary.innerHTML = total ? `${up}<small> / ${total}</small>` : '–';
   tile.querySelector('.tile-note')?.remove();
   if (notes.length) summary.insertAdjacentHTML('afterend', `<span class="tile-note">${esc(notes.join(' · '))}</span>`);
-  tile.dataset.state = down ? 'bad' : unknown ? 'unknown' : slow ? 'warn' : '';
+  tile.dataset.state = down ? 'bad' : unknown || missing ? 'unknown' : slow ? 'warn' : '';
   // Each colour spans only its own share of checks, including unknowns.
   const segments = [['up', up - slow], ['warn', slow], ['bad', down], ['unknown', unknown]];
   meter.innerHTML = segments.filter(([, count]) => count > 0).map(([state, count]) =>
@@ -886,7 +986,7 @@ function renderGlobal(data, remote, issues, ctx) {
   $('review-issues').hidden = !issues.length || !ctx.checked;
   const gatewayChecks = data.gateway?.checks || [];
   tile('public', { up: data.targets.filter((item) => item.up).length, total: data.targets.length, slow: data.targets.filter((item) => item.up && item.degraded).length });
-  tile('docker', { up: data.services.filter((item) => item.up).length, total: data.services.length });
+  tile('docker', { up: data.services.filter((item) => item.up).length, total: data.services.length, missing: Boolean(data.errors?.length) });
   tile('remote', { up: remote.filter((item) => item.up).length, total: remote.length, unknown });
   tile('gateway', { up: gatewayChecks.filter((check) => check.up).length, total: gatewayChecks.length });
 }
@@ -924,7 +1024,7 @@ function renderNav(issues) {
 // ---------- load ----------
 function render(data) {
   const focused = document.activeElement;
-  const parent = focused.closest('.monitor, .alert-group, .list, .attention-list');
+  const parent = focused.closest('.monitor, .alert-group, .row[id], .list, .attention-list, details[id]');
   const firstCheck = $('dashboard').hidden;
   const checkedAt = Date.parse(data.checkedAt || '');
   const checked = Number.isFinite(checkedAt) && checkedAt > 0;
@@ -941,15 +1041,36 @@ function render(data) {
   renderAttention(issues);
   renderGlobal(data, remote, issues, ctx);
   renderNav(issues);
-  if (firstCheck && !$('dashboard').hidden && location.hash) {
-    let fragment = location.hash.slice(1);
-    try { fragment = decodeURIComponent(fragment); } catch { /* literal percent sign */ }
-    const target = $(fragment);
-    if (target && $('dashboard').contains(target)) target.scrollIntoView({ behavior: 'instant' });
-  }
+  if (firstCheck && !$('dashboard').hidden) revealIncident(location.hash);
   markSection();
   if (!focused.isConnected && parent?.id) restoreFocus(focused, $(parent.id));
 }
+
+// Links may address rows below a list fold or inside a closed disclosure.
+// Reveal before native anchor navigation, including repeat clicks on the same link.
+function revealIncident(hash, beforeNavigation = false) {
+  if (!hash) return;
+  let fragment = hash.slice(1);
+  try { fragment = decodeURIComponent(fragment); } catch { /* literal percent sign */ }
+  const target = $(fragment);
+  if (!target || !$('dashboard').contains(target)) return;
+  const folded = target.closest('[data-extra][hidden]');
+  if (folded) setListExpanded(folded.parentElement, true);
+  const details = target.closest('details');
+  if (details) details.open = true;
+  if (!beforeNavigation) {
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ behavior: 'instant' });
+  }
+}
+
+$('attention').addEventListener('click', (event) => {
+  const link = event.target.closest('a');
+  if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) revealIncident(link.hash, true);
+});
+window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#check-')) revealIncident(location.hash);
+});
 
 function restoreFocus(previous, container) {
   if (!container) return;
