@@ -26,19 +26,21 @@ const STRINGS = {
     failedInterval: '異常時段', recovered: '近 24 小時已恢復的服務', recoveryAction: '查看紀錄', previousFailure: '舊紀錄只保留時段，未記錄原因與確切中斷時間。',
     lastFailure: '最近一次異常', cause: '最後一次失敗', timeout: '連線逾時', dns: 'DNS 解析失敗', unreachable: '無法連線', content: '網頁內容不符',
     failedRun: (n) => `連續 ${n} 次檢查失敗`, nextPass: (at) => `下次檢查通過於 ${at}`, snapshotAt: (at) => `上次成功取得的資料 · ${at}`,
-    quotaHigh: '額度接近上限', quotaFull: '額度已用盡', quotaCount: (n) => `${n} 項額度提醒`, expiredOn: (date) => `已於 ${date} 到期`,
-    tlsRisk: '憑證已過期，可能無法透過 HTTPS 連線。', passed: '正常端點', operator: '維護公告', unknown: '未知', warning: '提醒',
+    quotaHigh: '額度接近上限', quotaFull: '額度已用盡', quotaCount: (n) => `${n} 項額度需留意`, expiredOn: (date) => `已於 ${date} 到期`,
+    scale: (days) => `滿格 ${days} 天`, recentCheck: (time) => `上次 ${time}`, hostEvents: (n) => `同一主機的 ${n} 項檢查`,
+    noExpiry: '憑證已過期，到期日期未確認。HTTPS 連線可能受阻。', rawNotice: '公告原文', slowLegend: '緩慢列為可用',
+    tlsRisk: '憑證已過期，可能無法透過 HTTPS 連線。', passed: '正常端點', unknown: '未知', warning: '提醒',
     previous: '上次', noStart: '開始時間未知', affectedNames: '受影響的端點', currentImpact: '目前影響',
-    failedCount: (n) => `${n} 故障`, fromBin: (time, age) => `首個異常時段 ${time}（距時段開始 ${age}）`,
+    failedCount: (n) => `${n} 故障`, fromBin: (time) => `首次失敗落在 ${time}`,
     historyAction: '歷史紀錄', failedBins: (n) => `${n} 格有失敗`, missingBins: (n) => `${n} 格無資料`,
     lastKnown: (at) => `上次紀錄 · ${at}`, noHistory: '尚無歷史資料', pendingStats: '長期統計待確認',
     impact: (n, total) => `${total} 個公開端點中有 ${n} 個無法使用`,
-    unknownChecks: (n) => `${n} 項未知`, warnings: (n) => `${n} 項提醒`,
+    unknownChecks: (n) => `${n} 項未知`,
     affected: (n) => `${n} 個端點無法使用`, expand: '展開明細', fold: '收合明細',
     during: '維護期間暫停告警，監控照常進行。',
     skip: '跳至狀態摘要', top: '回頂端', retry: '重新整理', refreshing: '更新中…', synced: '已取得最新資料',
     staleTitle: '狀態資料過時', cachedTitle: '無法更新狀態',
-    cached: '以下為上次取得的資料，每分鐘會自動重試。', delayed: '已超過 3 分鐘未完成檢查，下方資料可能已過時。',
+    cached: '以下為上次取得的資料，每分鐘會自動重試。', delayed: (age) => `資料已有 ${age} 未更新，請以上次檢查時間為準。`,
     incomplete: '部分監控資料無法取得', collector: 'Docker 狀態暫時無法取得。', noMonitors: '暫無監控資料',
     missingDetail: '檢查已完成，尚無可顯示的監控項目。', attentionOnly: '有項目需要留意', ends: (date) => '預計結束時間 ' + date,
     availability: '可用率', history: '查看可用率與異常時段', gaps: '未記錄到故障或資料缺口。', fewer: '收合清單',
@@ -49,8 +51,8 @@ const STRINGS = {
     legendUp: '正常', legendDown: '故障', legendNone: '無資料', legendNote: '過去 24 小時，每格 30 分鐘',
     infraEyebrow: '執行環境', infraTitle: '基礎設施', infraMeta: '唯讀代理程式 · 每分鐘更新',
     dockerTitle: 'Docker 服務', remoteKicker: '遠端代理程式', remoteTitle: '主機程序',
-    jobsEyebrow: '失聯偵測', jobsTitle: '背景工作', jobsMeta: '每個工作須按時回報；沒有回報即視為事件',
-    heartbeatKicker: 'Cron · n8n · 備份', heartbeatTitle: '心跳', deliveryTitle: '告警送達',
+    jobsEyebrow: '失聯偵測', jobsTitle: '排程工作', jobsMeta: '未按時回報即視為事件',
+    heartbeatKicker: 'Cron · n8n · 備份', heartbeatTitle: '排程工作回報', deliveryTitle: '告警送達',
     expiryEyebrow: '到期監控', expiryTitle: '憑證與網域', expiryMeta: 'TLS 每 6 小時檢查 · WHOIS / RDAP',
     certTitle: 'TLS 憑證', domainKicker: '註冊', domainTitle: '網域到期',
     gatewayTitle: 'AI 閘道', gatewayPlan: 'Codex 訂閱', usageTitle: '用量額度',
@@ -92,7 +94,7 @@ const STRINGS = {
     every: (n, unit) => `每 ${n} ${unit === 'd' ? '天' : unit === 'h' ? '小時' : '分鐘'}`,
     successEventOnly: (h) => `僅成功事件時效 · 截止 ${h} 小時，非 RPO 保證；整體另見備份可靠性`,
     agentSilent: (ago) => `代理程式未回報 · 上次回報 ${ago}`,
-    used: (n) => `已使用 ${n}%`, remaining: (n) => `剩餘 ${n}%`, daysRemaining: (n) => `剩餘 ${n} 天`, unknownDays: '不明',
+    used: (n) => `已使用 ${n}%`, daysRemaining: (n) => `剩餘 ${n} 天`, unknownDays: '不明',
     certificate: '憑證', validUntil: (date) => `有效至 ${date}`, checkFailed: '檢查失敗', expires: (date) => `到期日 ${date}`, expiryUnpublished: '未公開到期日',
     webhookMissing: '未設定 Webhook', lastFailed: (err) => `上次傳送失敗 · ${err}`, verifiedAt: (date) => `已於 ${date} 確認`, notVerified: '尚未確認送達',
     incidentAlerts: '事件告警', alerts: (id) => `${id} 告警`,
@@ -100,22 +102,26 @@ const STRINGS = {
     notMonitored: '未監控', disabledInHosts: '已在 hosts.json 停用', over24h: (pct) => `24 小時 ${pct}`,
     accountHidden: '帳號已隱藏', refreshed: (ago) => `${ago}更新`, codexCredential: 'Codex 憑證', inferenceProbe: '推論探測', every30: '每 30 分鐘',
     hostTelemetry: '主機遙測', agentLast: (agent, ago) => `${agent} 代理程式上次回報：${ago}`, agentNever: (agent) => `${agent} 代理程式尚未回報`,
-    gatewayTotal: '全部檢查', gatewayShared: '共享檢查', gatewayGap: '差額（來源未確認）', gatewayUnattributed: '歸屬未確認', gatewayCheckCount: (n) => `${n} 項`,
+    gatewayTotal: '全部檢查', gatewayShared: '共享檢查', gatewayGap: '未對應主機的差額', gatewayUnattributed: '歸屬未確認', gatewayCheckCount: (n) => `${n} 項`,
     gatewayHostCount: (up, total) => `檢查 ${up}/${total}`, gatewayShowChecks: (n) => `查看全部 ${n} 項檢查`, gatewayHideChecks: '收合檢查清單',
     gatewaySum: (hosts, shared, total) => `主機檢查 ${hosts} 項 + 共享檢查 ${shared} 項 = 全部 ${total} 項。${shared ? '訂閱用量、上游模型等共享檢查只計一次。' : ''}`,
-    gatewayNoIds: (hosts, shared, total, gap) => `全部 ${total} 項，主機合計 ${hosts} 項${shared ? `、共享 ${shared} 項` : ''}，${gap < 0 ? `比全部清單多 ${-gap} 項` : `差額 ${gap} 項`}。這份資料的主機檢查缺少識別碼，無法逐項對應主機${gap ? '，也無法確認差額的來源' : ''}。`,
+    gatewayNoIds: (hosts, shared, total, gap) => `全部 ${total} 項，主機合計 ${hosts} 項${shared ? `、共享 ${shared} 項` : ''}，${gap < 0 ? `比全部清單多 ${-gap} 項` : `差額 ${gap} 項`}。這份資料未提供主機檢查的識別碼，因此不逐項對應主機${gap ? '，差額來源未確認' : ''}。`,
     gatewayMismatch: '主機檢查與全部清單無法完全對應。無法判定的項目列為「歸屬未確認」。',
     gatewayUncounted: (hosts) => `${hosts} 的主機遙測中斷，部分由代理程式回報的檢查暫不計入總數。`,
     gatewayHost: '閘道主機', hostOff: '閘道主機 · 關閉', hostDrift: '閘道主機 · 設定不一致',
     policy: (rev) => `政策 ${rev}`, policyUnknown: '政策未知', hostCount: (n) => `${n} 台主機`, onePerHost: '每台主機一個閘道',
     resets: (date, until) => `${date} 重置 · ${until}`,
-    usageRead: (ago) => `${ago}透過 codex app-server 讀取，不消耗額度。`, usageNever: '尚未讀取用量。', telemetryStale: '遙測資料過時 · ', limitReached: '來源回報此帳號已達用量上限，未標明是哪個視窗。',
-    gatewayFailing: (n) => `未通過 ${n} 項`, quotaLimited: '帳號已達上限',
-    quotaCheckNote: '單一視窗用量達 90% 或帳號達上限就會觸發額度提醒。服務仍可能正常回應。',
-    loginQuotaTitle: '登入與鏡像列的剩餘額度', loginQuotaSource: '各主機分別回報每個登入的剩餘額度，未指定額度視窗。',
-    windowQuotaTitle: '這張卡的額度視窗', windowQuotaSource: '僅計入 codex app-server 目前登入的帳號。',
+    usageRead: (ago) => `${ago}讀取。`, usageNever: '尚未讀取用量。', telemetryStale: '遙測資料過時 · ', limitReached: '來源回報此帳號已達用量上限，未標明是哪個視窗。',
+    gatewayFailing: (n) => `未通過 ${n} 項`, gatewayWatch: (n) => `需留意 ${n} 項`, quotaWatch: '需留意',
+    gatewayScopeOnly: (group, n) => `只顯示「${group}」${n} 項`, gatewayScopeAll: (n) => `目前顯示全部 ${n} 項`,
+    gatewayShowAll: (n) => `顯示全部 ${n} 項`, gatewayShowGroup: (group) => `只看「${group}」`,
+    quotaLimited: '帳號已達上限',
+    quotaCheckNote: '單一視窗用量達 90% 或帳號達上限時列為需留意。這是用量提示，服務仍可能正常回應。',
+    usageSourceShow: '剩餘額度與資料來源', usageSourceHide: '收合資料來源', windowLeftTitle: '讀取時的剩餘額度', windowLeft: (window, n) => `${window} ${n}%`,
+    loginQuotaTitle: '主機登入與鏡像列的剩餘額度', loginQuotaSource: '各主機分別回報，未指明額度視窗。',
+    windowQuotaTitle: '已使用比例的來源', windowQuotaSource: '讀自 codex app-server 目前登入的帳號，不消耗額度。',
     windowAccountMatch: '這個帳號符合閘道已啟用的某個登入，但資料未標明是哪一個。', windowAccountMismatch: '這個帳號與閘道已啟用的登入不符。', windowAccountUnknown: '目前無法確認這個帳號是否為閘道的登入。',
-    quotaCompare: '兩組數字來源不同，不能直接互換或相加。',
+    quotaCompare: '兩組數字來源不同，不能互換或相加。',
     weeklyWindow: '每週額度', dayWindow: (n) => `${n} 天額度`, hourWindow: (n) => `${n} 小時額度`, minuteWindow: (n) => `${n} 分鐘額度`,
     // attention
     agentOffline: (host) => `${host} · 代理程式離線`, agentOfflineDetail: (ago, n) => `${ago}起無回報；${n} 個監控項目狀態不明`,
@@ -131,19 +137,21 @@ const STRINGS = {
     failedInterval: 'Affected interval', recovered: 'Recovered in the last 24 h', recoveryAction: 'View history', previousFailure: 'Only intervals were saved. Cause and exact downtime are unavailable.',
     lastFailure: 'Latest incident', cause: 'Last failed check', timeout: 'Timed out', dns: 'DNS resolution failed', unreachable: 'Unreachable', content: 'Content check failed',
     failedRun: (n) => n === 1 ? '1 failed check' : `${n} consecutive failed checks`, nextPass: (at) => `Next passing check at ${at}`, snapshotAt: (at) => `Last successful snapshot · ${at}`,
-    quotaHigh: 'Near quota limit', quotaFull: 'Quota exhausted', quotaCount: (n) => `${n} quota alert${n === 1 ? '' : 's'}`, expiredOn: (date) => `Expired on ${date}`,
-    tlsRisk: 'An expired certificate may block HTTPS access.', passed: 'Healthy endpoints', operator: 'Operator notice', unknown: 'Unknown', warning: 'Warning',
+    quotaHigh: 'Near quota limit', quotaFull: 'Quota exhausted', quotaCount: (n) => `${n} quota${n === 1 ? '' : 's'} to watch`, expiredOn: (date) => `Expired on ${date}`,
+    scale: (days) => `Full scale · ${days} days`, recentCheck: (time) => `Last ${time}`, hostEvents: (n) => `${n} checks on this host`,
+    noExpiry: 'Certificate expired. Date unconfirmed. This may block HTTPS access.', rawNotice: 'Original notice', slowLegend: 'Slow counts as available',
+    tlsRisk: 'An expired certificate may block HTTPS access.', passed: 'Healthy endpoints', unknown: 'Unknown', warning: 'Warning',
     previous: 'Last known', noStart: 'Start unknown', affectedNames: 'Affected endpoints', currentImpact: 'Current impact',
-    failedCount: (n) => `${n} down`, fromBin: (time, age) => `First failure in ${time} · interval began ${age} ago`,
+    failedCount: (n) => `${n} down`, fromBin: (time) => `First failure · ${time}`,
     historyAction: 'History', failedBins: (n) => `Failures in ${n} bar${n === 1 ? '' : 's'}`, missingBins: (n) => `${n} bar${n === 1 ? '' : 's'} without data`,
     lastKnown: (at) => `Last known · ${at}`, noHistory: 'No history yet', pendingStats: 'Long-term data unconfirmed',
     impact: (n, total) => `${n} of ${total} public endpoints unavailable`,
-    unknownChecks: (n) => `${n} unknown`, warnings: (n) => `${n} ${n === 1 ? 'warning' : 'warnings'}`,
+    unknownChecks: (n) => `${n} unknown`,
     affected: (n) => `${n} endpoints unavailable`, expand: 'Show details', fold: 'Hide details',
     during: 'Alerts are paused. Monitoring continues during maintenance.',
     skip: 'Skip to status', top: 'Back to top', retry: 'Refresh', refreshing: 'Updating…', synced: 'Status refreshed',
     staleTitle: 'Status data out of date', cachedTitle: 'Unable to refresh status',
-    cached: 'Showing the last snapshot. Retrying every minute.', delayed: 'No checks in over 3 minutes. The results below may be outdated.',
+    cached: 'Showing the last snapshot. Retrying every minute.', delayed: (age) => `The last check was ${age} ago. Results may have changed.`,
     incomplete: 'Some monitoring data is unavailable', collector: 'Docker status is temporarily unavailable.', noMonitors: 'No monitoring data',
     missingDetail: 'The check finished with no monitors to display.', attentionOnly: 'Items need attention', ends: (date) => 'Scheduled end: ' + date,
     availability: 'Uptime', history: 'View uptime and affected intervals', gaps: 'No recorded failures or gaps.', fewer: 'Show fewer',
@@ -154,8 +162,8 @@ const STRINGS = {
     legendUp: 'Up', legendDown: 'Down', legendNone: 'No data', legendNote: 'Last 24 h, 30 min per bar',
     infraEyebrow: 'Runtime', infraTitle: 'Infrastructure', infraMeta: 'Read-only agents · refreshed every minute',
     dockerTitle: 'Docker services', remoteKicker: 'Remote agents', remoteTitle: 'Host processes',
-    jobsEyebrow: "Dead-man's switch", jobsTitle: 'Background jobs', jobsMeta: 'Each job pings in on schedule; silence is an incident',
-    heartbeatKicker: 'Cron · n8n · backups', heartbeatTitle: 'Heartbeats', deliveryTitle: 'Alert delivery',
+    jobsEyebrow: "Dead-man's switch", jobsTitle: 'Scheduled jobs', jobsMeta: 'A missed check-in triggers an incident',
+    heartbeatKicker: 'Cron · n8n · backups', heartbeatTitle: 'Job heartbeats', deliveryTitle: 'Alert delivery',
     expiryEyebrow: 'Expiry watch', expiryTitle: 'Certificates and domains', expiryMeta: 'TLS checked every 6 h · WHOIS / RDAP',
     certTitle: 'TLS certificates', domainKicker: 'Registration', domainTitle: 'Domain expiry',
     gatewayTitle: 'AI gateway', gatewayPlan: 'Codex subscription', usageTitle: 'Usage windows',
@@ -190,29 +198,33 @@ const STRINGS = {
     every: (n, unit) => `every ${n} ${unit === 'd' ? 'd' : unit === 'h' ? 'h' : 'min'}`,
     successEventOnly: (h) => `Success event age only · ${h}h deadline, not an RPO guarantee; see backup reliability`,
     agentSilent: (ago) => `Agent has not checked in · last report ${ago}`,
-    used: (n) => `${n}% used`, remaining: (n) => `${n}% remaining`, daysRemaining: (n) => `${n} days remaining`, unknownDays: 'n/a',
+    used: (n) => `${n}% used`, daysRemaining: (n) => `${n} days remaining`, unknownDays: 'n/a',
     certificate: 'certificate', validUntil: (date) => `until ${date}`, checkFailed: 'check failed', expires: (date) => `expires ${date}`, expiryUnpublished: 'expiry not published',
     webhookMissing: 'Webhook not configured', lastFailed: (err) => `Last attempt failed · ${err}`, verifiedAt: (date) => `Verified ${date}`, notVerified: 'Delivery not verified',
     incidentAlerts: 'Incident alerts', alerts: (id) => `${id} alerts`,
     notMonitored: 'Not monitored', disabledInHosts: 'Disabled in hosts.json', over24h: (pct) => `${pct} over 24 h`,
     accountHidden: 'account hidden', refreshed: (ago) => `refreshed ${ago}`, codexCredential: 'Codex credential', inferenceProbe: 'Inference probe', every30: 'every 30 min',
     hostTelemetry: 'Host telemetry', agentLast: (agent, ago) => `${agent} agent last reported ${ago}`, agentNever: (agent) => `${agent} agent has not reported`,
-    gatewayTotal: 'All checks', gatewayShared: 'Shared checks', gatewayGap: 'Difference (source unknown)', gatewayUnattributed: 'Host not confirmed', gatewayCheckCount: (n) => `${n} ${Math.abs(n) === 1 ? 'check' : 'checks'}`,
+    gatewayTotal: 'All checks', gatewayShared: 'Shared checks', gatewayGap: 'Not matched to a host', gatewayUnattributed: 'Host not confirmed', gatewayCheckCount: (n) => `${n} ${Math.abs(n) === 1 ? 'check' : 'checks'}`,
     gatewayHostCount: (up, total) => `${up}/${total} checks`, gatewayShowChecks: (n) => (n === 1 ? 'Show the only check' : `Show all ${n} checks`), gatewayHideChecks: 'Hide checks',
     gatewaySum: (hosts, shared, total) => `${hosts} host + ${shared} shared = ${total} in total.${shared ? ' Shared checks such as usage and upstream availability count once across hosts.' : ''}`,
-    gatewayNoIds: (hosts, shared, total, gap) => `${total} in total. Hosts add up to ${hosts}${shared ? `, shared to ${shared}` : ''}, ${gap < 0 ? `${-gap} more than the full list` : `a difference of ${gap}`}. Host checks in this data have no identifiers, so checks cannot be matched to hosts${gap ? ' and the source of the difference is unknown' : ''}.`,
+    gatewayNoIds: (hosts, shared, total, gap) => `${total} in total. Hosts add up to ${hosts}${shared ? `, shared to ${shared}` : ''}, ${gap < 0 ? `${-gap} more than the full list` : `a difference of ${gap}`}. This data does not include host check identifiers, so checks are not matched to hosts${gap ? ' and the source of the difference is unconfirmed' : ''}.`,
     gatewayMismatch: 'Host checks and the full list do not fully match. Anything undetermined is listed as “Host not confirmed”.',
     gatewayUncounted: (hosts) => `Host telemetry is down for ${hosts}. Some agent-reported checks are left out of the total for now.`,
     gatewayHost: 'Gateway host', hostOff: 'Gateway host · off', hostDrift: 'Gateway host · config drift',
     policy: (rev) => `Policy ${rev}`, policyUnknown: 'Policy unknown', hostCount: (n) => `${n} ${n === 1 ? 'host' : 'hosts'}`, onePerHost: 'one gateway per host',
     resets: (date, until) => `Resets ${date} · ${until}`,
-    usageRead: (ago) => `Read ${ago} via the codex app-server, without spending quota.`, usageNever: 'Usage has not been read yet.', telemetryStale: 'Telemetry stale · ', limitReached: 'The source reports that this account has reached its usage limit, without saying which window.',
-    gatewayFailing: (n) => `${n} ${n === 1 ? 'check' : 'checks'} not passing`, quotaLimited: 'Account limit reached',
-    quotaCheckNote: 'A quota alert means a window is at least 90% used or the account has reached its limit. Service may still be available.',
-    loginQuotaTitle: 'Quota left on login and mirror rows', loginQuotaSource: 'Reported separately by each host’s account check, one percentage per login. The data does not say which usage window it refers to.',
-    windowQuotaTitle: 'Usage windows on this card', windowQuotaSource: 'These figures cover the account currently signed in to the codex app-server.',
+    usageRead: (ago) => `Read ${ago}.`, usageNever: 'Usage has not been read yet.', telemetryStale: 'Telemetry stale · ', limitReached: 'The source reports that this account has reached its usage limit, without saying which window.',
+    gatewayFailing: (n) => `${n} ${n === 1 ? 'check' : 'checks'} not passing`, gatewayWatch: (n) => `${n} to watch`, quotaWatch: 'Worth watching',
+    gatewayScopeOnly: (group, n) => `Showing only “${group}” (${n})`, gatewayScopeAll: (n) => `Showing all ${n} checks`,
+    gatewayShowAll: (n) => `Show all ${n} checks`, gatewayShowGroup: (group) => `Show only “${group}”`,
+    quotaLimited: 'Account limit reached',
+    quotaCheckNote: 'Listed when a window is at least 90% used or the account has reached its limit. The service may still respond normally.',
+    usageSourceShow: 'Quota left and data sources', usageSourceHide: 'Hide data sources', windowLeftTitle: 'Quota left when read', windowLeft: (window, n) => `${window} ${n}%`,
+    loginQuotaTitle: 'Quota left on host login and mirror rows', loginQuotaSource: 'Reported separately by each host, without naming a usage window.',
+    windowQuotaTitle: 'Source of the usage figures', windowQuotaSource: 'Read from the account signed in to the codex app-server, without spending quota.',
     windowAccountMatch: 'That account matches an enabled gateway login, but the data does not say which one.', windowAccountMismatch: 'That account does not match any enabled gateway login.', windowAccountUnknown: 'Whether that account is a gateway login cannot be confirmed right now.',
-    quotaCompare: 'The two sources measure different things. Their percentages cannot be combined or converted.',
+    quotaCompare: 'The two sources differ, so their percentages cannot be combined or converted.',
     weeklyWindow: 'Weekly window', dayWindow: (n) => `${n}-day window`, hourWindow: (n) => `${n}-hour window`, minuteWindow: (n) => `${n}-minute window`,
     agentOffline: (host) => `${host} · agent offline`, agentOfflineDetail: (ago, n) => `Last report ${ago}; ${n} monitored items unknown`,
     tlsCert: (host) => `${host} · TLS certificate`, domainReg: (domain) => `${domain} · domain registration`, expiresIn: (n) => `Expires in ${n} days`,
@@ -392,11 +404,11 @@ function intervalLabel(from, to, format = timeOfDay, showZone = false) {
   return `${format(from)}${transition ? ' ' + zone(from) : ''}–${format(to)} ${zone(to)}`;
 }
 
-function sinceText(since, now = Date.now()) {
+function sinceText(since) {
   if (!since) return '';
   if (since.whole) return t('sinceOver24h');
   const range = intervalLabel(since.at, since.at + BIN_MS, timeOfDay, true);
-  return t('fromBin', range, duration(now - since.at).replaceAll(' ', '\u00a0'));
+  return t('fromBin', range);
 }
 
 function barsHtml(bars, anchor) {
@@ -514,7 +526,8 @@ function monitorRow(target, data, ctx) {
     : `<strong>${number(target.latencyMs)} ms</strong><span>${esc(t('response'))}</span>`;
   const metricLabel = sla.value === '—' ? t('noHistory') : sla.label + ' ' + t('availability');
   const id = `history-${encodeURIComponent(target.id)}`;
-  return `<article class="monitor ${label.state}" id="product-${esc(target.id)}" tabindex="-1">
+  const clear = label.state === 'ok' && sla.bars.every((state) => state === 'up');
+  return `<article class="monitor ${label.state}${clear ? ' clear' : ''}" id="product-${esc(target.id)}" tabindex="-1">
     <div class="monitor-name"><a href="${esc(target.url)}" rel="noopener">${esc(target.name)}</a><span title="${esc(sub)}">${esc(sub)}</span></div>
     ${historyControl(sla, ctx.anchor, target.name, id)}
     <div class="metric latency">${latency}</div>
@@ -616,7 +629,10 @@ function renderInfrastructure(data, remote) {
   const rows = hosts.flatMap((host) => {
     const items = remote.filter((item) => item.host === host).sort((a, b) => Number(a.up) - Number(b.up));
     const healthy = items.filter((item) => item.up).length;
-    const heading = `<div class="group-title"><span>${esc(host)}</span><b>${healthy}/${items.length}</b></div>`;
+    const gateways = (data.gateway?.hosts || []).filter((node) => node.enabled && node.name !== host &&
+      node.agent && items.some((item) => item.agentId === node.agent));
+    const reference = gateways.length ? ` · ${t('gatewayTitle')} ${gateways.map((node) => node.name).join(', ')}` : '';
+    const heading = `<div class="group-title"><span>${esc(host + reference)}</span><b>${healthy}/${items.length}</b></div>`;
     return items.map((item, index) => {
       const check = row(item.name, diagnostic(item.detail), item.fresh ? item.up : null, !item.fresh ? t('stale') : item.up ? t(item.kind === 'Host metric' ? 'operational' : 'running') : t('down'), { anchor: checkAnchor('remote', item.id), key: item.id, tag: item.kind === 'Host metric' ? t('tagHost') : null, meter: item.kind === 'Host metric' ? meterHtml(item.detail) : '' });
       return index ? check : `<div class="host-start" data-key="${esc(item.id)}">${heading}${check}</div>`;
@@ -634,7 +650,7 @@ function expiredCertificate(cert) {
 function certificateRisk(cert, anchor) {
   const expiry = Date.parse(cert.validTo || '');
   // A contradictory or absent date must not turn into an invented expiry.
-  if (!Number.isFinite(expiry) || expiry > anchor) return t('tlsRisk');
+  if (!Number.isFinite(expiry) || expiry > anchor) return t('noExpiry');
   const date = new Date(expiry).toISOString().slice(0, 10);
   return `${t('expiredOn', date)} · ${t('tlsRisk')}`;
 }
@@ -662,6 +678,8 @@ function renderCertificates(data, ctx) {
   const certWarn = data.thresholds?.certWarnDays ?? 21;
   const domainWarn = data.thresholds?.domainWarnDays ?? 30;
   const byUrgency = (a, b) => (a.ok && a.daysRemaining != null ? a.daysRemaining : Infinity) - (b.ok && b.daysRemaining != null ? b.daysRemaining : Infinity);
+  $('cert-scale').textContent = t('scale', 90);
+  $('domain-scale').textContent = t('scale', 365);
   const certs = [...(data.certificates || [])].sort((a, b) => Number(expiredCertificate(b)) - Number(expiredCertificate(a)) || byUrgency(a, b));
   const domains = [...(data.domains || [])].sort(byUrgency);
   renderList('cert-list', certs.map((c) => {
@@ -694,8 +712,13 @@ function renderJobs(data) {
   });
   $('jobs').hidden = jobs.length === 0 && deliveries.length === 0;
   const period = (seconds) => (seconds >= 86400 && seconds % 86400 === 0 ? t('every', seconds / 86400, 'd') : seconds >= 3600 ? t('every', Math.round(seconds / 3600), 'h') : t('every', Math.round(seconds / 60), 'min'));
+  // Keep the expected interval in the alert, but avoid repeating the row's period tag.
+  const jobDetail = (job) => {
+    const match = / \(expected every (\d+) min\)$/.exec(job.detail);
+    return diagnostic(match && Number(match[1]) * 60 === job.periodSeconds ? job.detail.slice(0, match.index) : job.detail);
+  };
   renderList('jobs-list', jobs.map((job) => row(job.name,
-    [diagnostic(job.detail), job.schedule, job.successOnly ? t('successEventOnly', job.deadlineSeconds / 3600) : null].filter(Boolean).join(' · '),
+    [jobDetail(job), job.schedule, job.successOnly ? t('successEventOnly', job.deadlineSeconds / 3600) : null].filter(Boolean).join(' · '),
     job.up, job.up ? t('onTime') : t('late'), { anchor: checkAnchor('job', job.id), key: job.id, tag: job.periodSeconds ? period(job.periodSeconds) : null })), t('noHeartbeats'));
   // An unverified webhook is a warning (as in the attention list), not an outage.
   renderList('delivery-list', deliveries.map((delivery) => row(delivery.name, delivery.detail, delivery.up || 'warn', delivery.up ? t('verified') : t('unverified'), { anchor: checkAnchor('delivery', delivery.id), key: delivery.id, tag: 'Discord webhook' })), t('noDelivery'));
@@ -704,9 +727,40 @@ function renderJobs(data) {
 }
 
 // ---------- gateway ----------
+// The fixed vocabulary gateway.mjs builds check names from. Hosts, models, accounts and
+// custom listener names are not in it and stay as reported.
+const GATEWAY_TERMS = new Map([
+  ['subscription usage telemetry', '訂閱用量遙測'], ['usage account', '用量帳號'], ['usage window', '用量視窗'], ['weekly window', '每週額度'],
+  ['host telemetry', '主機遙測'], ['listener', '監聽'], ['local listener', '本機監聽'], ['tailnet listener', 'Tailnet 監聽'],
+  ['codex credential', 'Codex 憑證'], ['inference probe', '推論探測'], ['account policy', '帳號政策'], ['account mirrors', '帳號鏡像'],
+]);
+
+function gatewayTerm(text) {
+  if (lang === 'en' || !text) return text;
+  const known = GATEWAY_TERMS.get(text.toLowerCase());
+  if (known) return known;
+  const window = /^(\d+)-(day|hour|minute) window$/i.exec(text);
+  if (window) return t(`${window[2].toLowerCase()}Window`, Number(window[1]));
+  return text
+    .replace(/^([^·]+) alias$/, '$1 別名')
+    .replace(/^([^·]+) upstream$/, '$1 上游')
+    .replace(/^(Codex|Claude) · (.+) login$/, (_, provider, account) => `${provider} · ${account === 'account hidden' ? t('accountHidden') : account} 登入`);
+}
+
+// Display name only. Ids, anchors and the reported name stay untouched.
+function gatewayCheckName(check) {
+  const name = String(check?.name ?? '');
+  const parts = lang === 'en' ? null : /^AI gateway · (.+)$/.exec(name);
+  if (!parts) return name;
+  const whole = gatewayTerm(parts[1]);
+  if (whole !== parts[1]) return `${t('gatewayTitle')} · ${whole}`;
+  const [, host = '', rest] = /^([^·]+ · )?(.+)$/.exec(parts[1]);
+  return `${t('gatewayTitle')} · ${host}${gatewayTerm(rest)}`;
+}
+
 function windowLabel(window) {
   const minutes = window.windowMinutes;
-  if (!minutes) return window.label;
+  if (!minutes) return gatewayTerm(window.label);
   if (minutes === 10_080) return t('weeklyWindow');
   if (minutes % 1_440 === 0) return t('dayWindow', minutes / 1_440);
   if (minutes % 60 === 0) return t('hourWindow', minutes / 60);
@@ -735,7 +789,14 @@ function gatewayCheckStatus(check, usage) {
   if (!id) return { state: false, label: t('down') };
   const window = usage?.windows?.find((item) => item.id === id);
   const label = quotaLabel(window?.usedPercent ?? Number.parseFloat(check.detail), usage?.limitReached);
-  return { state: 'warn', label: label || t('needsReview'), quota: true, window };
+  return { state: 'warn', label: label || t('quotaWatch'), quota: true, window };
+}
+
+// Quota details carry an ISO reset time; prefer the usage window's own localized reading.
+function gatewayCheckDetail(check, usage) {
+  const id = /^gateway:quota:(.+)$/.exec(check.id)?.[1];
+  const window = id && usage?.windows?.find((item) => item.id === id);
+  return window ? [t('used', window.usedPercent), windowReset(window)].filter(Boolean).join(' · ') : localTimes(diagnostic(check.detail));
 }
 
 function gatewayHostPanel(host, history) {
@@ -748,7 +809,7 @@ function gatewayHostPanel(host, history) {
     for (const listener of host.listeners) {
       const uptime = listener.id === 'probe' ? historyFor(`gateway:${host.name}:probe`, history).uptime : null;
       const latency = listener.up && listener.latencyMs != null ? ` · ${number(listener.latencyMs)} ms` : ` · ${listener.detail}`;
-      rows.push(row(listener.name, `${diagnostic(listener.source)}${latency}${uptime == null ? '' : ` · ${t('over24h', pct(uptime))}`}`, listener.up, listener.up ? t('serving') : t('down'), { tag: t('tagListener') }));
+      rows.push(row(gatewayTerm(listener.name), `${diagnostic(listener.source)}${latency}${uptime == null ? '' : ` · ${t('over24h', pct(uptime))}`}`, listener.up, listener.up ? t('serving') : t('down'), { tag: t('tagListener'), key: listener.name }));
     }
     for (const alias of host.aliases) {
       const label = alias.up ? t('mapped') : alias.paused ? t('paused') : alias.listed === false ? t('missing') : t('drift');
@@ -795,6 +856,8 @@ function renderGatewayChecks(gateway) {
   const shared = checks.filter((check) => !owned.has(check.id) && SHARED_GATEWAY_CHECK.test(check.id));
   const unattributed = checks.filter((check) => !owned.has(check.id) && !shared.includes(check));
   const gap = checks.length - hostChecks.length - shared.length;
+  // Without ids the difference is a limit of the data, not a fault, so it gets no warning colour.
+  const missingIds = hostChecks.some((check) => !check.id);
   $('gateway-overview').hidden = !checks.length && !hostChecks.length;
 
   const statusOf = (check) => gatewayCheckStatus(check, gateway.usage);
@@ -810,14 +873,13 @@ function renderGatewayChecks(gateway) {
     counted(t('gatewayTotal'), checks),
     ...live.map((host) => counted(host.name, host.checks)),
     shared.length ? counted(t('gatewayShared'), shared) : '',
-    gap ? cell(t('gatewayGap'), t('gatewayCheckCount', gap), 'unknown') : '',
+    gap ? cell(t('gatewayGap'), t('gatewayCheckCount', gap), missingIds ? 'neutral' : 'unknown') : '',
   ].join('');
 
-  const missingIds = hostChecks.some((check) => !check.id);
   const mismatch = gap !== 0 || unattributed.length > 0 || hostChecks.some((check) => !listed.has(check.id));
   const silent = live.filter((host) => host.agent && !host.reportFresh).map((host) => host.name);
   const note = $('gateway-breakdown-note');
-  note.classList.toggle('stale', missingIds || mismatch || silent.length > 0);
+  note.classList.toggle('stale', (mismatch && !missingIds) || silent.length > 0);
   note.textContent = [
     missingIds ? t('gatewayNoIds', hostChecks.length, shared.length, checks.length, gap)
       : mismatch ? t('gatewayMismatch') : t('gatewaySum', hostChecks.length, shared.length, checks.length),
@@ -830,36 +892,76 @@ function renderGatewayChecks(gateway) {
   const groups = [
     ...live.map((host) => {
       const ids = new Set(host.checks.map((check) => check.id).filter(Boolean));
-      return [host.name, checks.filter((check) => ids.has(check.id))];
+      return [host.name, checks.filter((check) => ids.has(check.id)), `host:${host.name}`];
     }),
-    [t('gatewayShared'), shared],
-    [t('gatewayUnattributed'), unattributed],
+    [t('gatewayShared'), shared, 'shared'],
+    [t('gatewayUnattributed'), unattributed, 'unattributed'],
   ];
-  renderGatewayFailures(groups, statusOf);
-  $('gateway-check-list').innerHTML = groups.filter(([, items]) => items.length).map(([title, items]) =>
-    `<div class="group-title"><span>${esc(title)}</span><b>${ratio(items)}</b></div>` +
+  renderGatewayFailures(groups, statusOf, gateway.usage);
+  $('gateway-check-list').innerHTML = groups.filter(([, items]) => items.length).map(([title, items, key]) =>
+    `<div class="gateway-group" data-group="${esc(key)}"><div class="group-title"><span>${esc(title)}</span><b>${ratio(items)}</b></div>` +
     [...items].sort((a, b) => Number(a.up) - Number(b.up)).map((check) => {
       const { state, label } = statusOf(check);
-      return row(check.name, localTimes(diagnostic(check.detail)), state, label, { anchor: check.id ? checkAnchor('gateway', check.id) : null, key: check.id });
-    }).join('')).join('');
+      return row(gatewayCheckName(check), gatewayCheckDetail(check, gateway.usage), state, label, { anchor: check.id ? checkAnchor('gateway', check.id) : null, key: check.id });
+    }).join('') + '</div>').join('');
+  applyGatewayScope();
 }
 
+// An incident link narrows the audit list to one group. Kept outside the DOM so polling and
+// language changes preserve both the group and the reader's choice to show everything.
+const gatewayScope = { group: null, all: false };
+
+function applyGatewayScope() {
+  const groups = [...$('gateway-check-list').querySelectorAll('.gateway-group')];
+  const target = groups.find((group) => group.dataset.group === gatewayScope.group);
+  if (!target) gatewayScope.group = null;
+  const scoped = Boolean(target) && groups.length > 1;
+  for (const group of groups) group.hidden = scoped && !gatewayScope.all && group !== target;
+  const bar = $('gateway-scope');
+  // Do not drop keyboard focus when the group itself disappears from the data.
+  if (!scoped && bar.contains(document.activeElement)) $('gateway-checks').querySelector('summary').focus({ preventScroll: true });
+  bar.hidden = !scoped;
+  if (!scoped) return;
+  const name = target.querySelector('.group-title span').textContent;
+  const count = (group) => group.querySelectorAll('.row').length;
+  const total = groups.reduce((sum, group) => sum + count(group), 0);
+  $('gateway-scope-note').textContent = gatewayScope.all ? t('gatewayScopeAll', total) : t('gatewayScopeOnly', name, count(target));
+  $('gateway-scope-toggle').textContent = gatewayScope.all ? t('gatewayShowGroup', name) : t('gatewayShowAll', total);
+}
+
+// Call with a row inside #gateway-check-list before focusing or scrolling to it.
+function focusGatewayGroup(target) {
+  gatewayScope.group = target?.closest('.gateway-group')?.dataset.group ?? null;
+  gatewayScope.all = false;
+  applyGatewayScope();
+}
+
+$('gateway-scope-toggle').addEventListener('click', () => {
+  gatewayScope.all = !gatewayScope.all;
+  applyGatewayScope();
+});
+// Clear the filter before a manual toggle. Browsers can coalesce rapid close/reopen events.
+$('gateway-checks').querySelector('summary').addEventListener('click', () => focusGatewayGroup(null));
+
 // Name what is not passing next to the counts; each entry links to its row in the full list.
-function renderGatewayFailures(groups, statusOf) {
+function renderGatewayFailures(groups, statusOf, usage) {
   const failing = groups.flatMap(([group, items]) => items.filter((check) => !check.up).map((check) => ({ check, group, ...statusOf(check) })))
     .sort((a, b) => Number(a.state === 'warn') - Number(b.state === 'warn'));
   $('gateway-failures').hidden = !failing.length;
-  $('gateway-failures-title').textContent = t('gatewayFailing', failing.length);
-  $('gateway-failure-list').innerHTML = failing.map(({ check, group, state, label, window }) => {
-    const detail = window ? [`${windowLabel(window)} ${t('used', window.usedPercent)}`, windowReset(window)].filter(Boolean).join(' · ') : localTimes(diagnostic(check.detail));
-    const name = check.id ? `<a href="${esc('#' + encodeURIComponent(checkAnchor('gateway', check.id)))}">${esc(check.name)}</a>` : `<strong>${esc(check.name)}</strong>`;
+  const watch = failing.filter((item) => item.quota).length;
+  $('gateway-failures-title').textContent = [failing.length > watch && t('gatewayFailing', failing.length - watch), watch && t('gatewayWatch', watch)].filter(Boolean).join(' · ');
+  $('gateway-failure-list').innerHTML = failing.map(({ check, group, state, label }) => {
+    const detail = gatewayCheckDetail(check, usage);
+    const title = esc(gatewayCheckName(check));
+    const name = check.id ? `<a href="${esc('#' + encodeURIComponent(checkAnchor('gateway', check.id)))}">${title}</a>` : `<strong>${title}</strong>`;
     return `<li class="gateway-failure"><div>${name}<span><em>${esc(group)}</em>${esc(detail)}</span></div>${pill(toState(state), label)}</li>`;
   }).join('');
   const quotaNote = $('gateway-quota-note');
-  quotaNote.hidden = !failing.some((item) => item.quota);
+  quotaNote.hidden = !watch;
   quotaNote.textContent = t('quotaCheckNote');
 }
 
+// Second layer of the usage card: what was left at that reading and where figures come from.
 // The login rows and the usage windows are separate readings. Say where each comes from
 // without implying which login the windows belong to.
 function quotaSources(gateway) {
@@ -868,7 +970,8 @@ function quotaSources(gateway) {
   const item = (title, text) => `<div><dt>${esc(title)}</dt><dd>${esc(text)}</dd></div>`;
   const matches = usage?.fresh ? usage.accountMatches : null;
   const match = matches === true ? 'windowAccountMatch' : matches === false ? 'windowAccountMismatch' : 'windowAccountUnknown';
-  const windows = usage?.windows?.length ? item(t('windowQuotaTitle'), `${t('windowQuotaSource')}${lang === 'en' ? ' ' : ''}${t(match)}`) : '';
+  const left = (window) => t('windowLeft', windowLabel(window), Number((100 - window.usedPercent).toFixed(2)));
+  const windows = usage?.windows?.length ? item(t('windowLeftTitle'), t('list', usage.windows.map(left))) + item(t('windowQuotaTitle'), `${t('windowQuotaSource')}${lang === 'en' ? ' ' : ''}${t(match)}`) : '';
   if (!windows && !logins) return '';
   return `<dl class="quota-sources">${windows}${logins ? item(t('loginQuotaTitle'), t('loginQuotaSource')) : ''}</dl>${windows && logins ? `<p class="gateway-note">${esc(t('quotaCompare'))}</p>` : ''}`;
 }
@@ -892,11 +995,15 @@ function renderGateway(data) {
     // An old reading says nothing about the current level.
     const status = usage.fresh ? quotaLabel(window.usedPercent) : null;
     const level = !usage.fresh ? 'unknown' : window.usedPercent >= 100 ? 'danger' : window.usedPercent >= 70 ? 'warn' : '';
-    return `<div class="pool"><div class="pool-head"><strong>${esc(windowLabel(window))}</strong>${status ? pill('warn', status) : ''}<b>${esc(t('used', window.usedPercent))}</b></div><div class="pool-track"><div class="pool-fill ${level}" style="width:${Math.min(100, window.usedPercent)}%"></div></div><div class="pool-foot"><span>${esc(t('remaining', 100 - window.usedPercent))}</span><span>${esc(windowReset(window))}</span></div></div>`;
+    return `<div class="pool"><div class="pool-head"><strong>${esc(windowLabel(window))}</strong>${status ? pill('warn', status) : ''}<b>${esc(t('used', window.usedPercent))}</b></div><div class="pool-track"><div class="pool-fill ${level}" style="width:${Math.min(100, window.usedPercent)}%"></div></div>${window.resetsAt ? `<div class="pool-foot">${esc(windowReset(window))}</div>` : ''}</div>`;
   }).join('');
   const source = usage?.checkedAt ? t('usageRead', ago(usage.checkedAt)) : t('usageNever');
   const note = `<p class="gateway-note ${usage?.fresh && !usage.limitReached ? '' : 'stale'}">${esc(usage?.fresh ? source : `${t('telemetryStale')}${source}`)}${usage?.limitReached ? ` ${esc(t('limitReached'))}` : ''}</p>`;
-  $('gateway-usage').innerHTML = `${bars ? `<div class="pools">${bars}</div>` : `<div class="empty">${esc(t('noUsage'))}</div>`}${note}${quotaSources(gateway)}`;
+  $('gateway-usage').innerHTML = `${bars ? `<div class="pools">${bars}</div>` : `<div class="empty">${esc(t('noUsage'))}</div>`}${note}`;
+  // Static <details>, like the check list: polling replaces its contents, never its open state.
+  const sources = quotaSources(gateway);
+  $('gateway-usage-source').hidden = !sources;
+  $('gateway-usage-source-body').innerHTML = sources;
 }
 
 // ---------- attention & hero ----------
@@ -908,14 +1015,18 @@ function collectIssues(data, remote, ctx) {
   const certWarn = data.thresholds?.certWarnDays ?? 21;
   const domainWarn = data.thresholds?.domainWarnDays ?? 30;
   const since = (id) => failingSince(id, data.history24h, ctx.anchor);
+  const enabled = (data.gateway?.hosts || []).filter((host) => host.enabled);
+  const hosts = enabled.filter((host) => host.agent && host.name && enabled.filter((node) => node.name === host.name).length === 1);
   return [
     ...(data.errors?.length ? [{ name: t('incomplete'), detail: t('collector'), level: 'warn', kind: 'collector', rank: RANK.warn, anchor: 'docker-panel', href: '#infrastructure' }] : []),
     ...data.services.filter((item) => !item.up).map((item) => ({ name: item.name, detail: diagnostic(item.detail), level: 'down', rank: RANK.infra, href: '#infrastructure', anchor: checkAnchor('docker', item.id), since: since(item.id) })),
-    ...remoteIssues(remote, since),
+    ...remoteIssues(remote, since, hosts),
     ...(data.gateway?.checks || []).filter((check) => !check.up).map((check) => {
       const status = gatewayCheckStatus(check, data.gateway.usage);
+      const host = hosts.find((node) => node.checks.some((entry) => entry.id && entry.id === check.id) ||
+        check.id === `gateway:${node.name}:probe` || check.id === `gateway:${node.name}:telemetry`);
       return {
-        name: check.name, detail: localTimes(diagnostic(check.detail)), href: '#ai-gateway',
+        hostGroup: host?.name, name: gatewayCheckName(check), detail: gatewayCheckDetail(check, data.gateway.usage), href: '#ai-gateway',
         anchor: check.id ? checkAnchor('gateway', check.id) : 'gateway-checks', since: since(check.id),
         ...(status.quota ? { level: 'warn', kind: 'quota', rank: RANK.warn, severity: status.label }
           : { level: 'down', rank: RANK.infra }),
@@ -931,16 +1042,19 @@ function collectIssues(data, remote, ctx) {
 }
 
 // A silent agent is one incident, not one per item it used to report.
-function remoteIssues(remote, since) {
+function remoteIssues(remote, since, hosts) {
   const issues = [];
   for (const agentId of new Set(remote.map((item) => item.agentId))) {
     const items = remote.filter((item) => item.agentId === agentId);
     const { host, fresh } = items[0];
+    // Only a one-to-one agent association can connect a remote report to a gateway.
+    const nodes = hosts.filter((node) => node.agent === agentId);
+    const hostGroup = nodes.length === 1 ? nodes[0].name : null;
     if (!fresh) {
-      issues.push({ name: t('agentOffline', host), unknown: items.length, detail: t('agentOfflineDetail', ago(items[0].receivedAt), items.length), level: 'down', rank: RANK.unknown, href: '#infrastructure', anchor: checkAnchor('remote', items[0].id) });
+      issues.push({ hostGroup, name: t('agentOffline', host), unknown: items.length, detail: t('agentOfflineDetail', ago(items[0].receivedAt), items.length), level: 'down', rank: RANK.unknown, href: '#infrastructure', anchor: checkAnchor('remote', items[0].id) });
       continue;
     }
-    issues.push(...items.filter((item) => !item.up).map((item) => ({ name: `${host} · ${item.name}`, detail: item.detail, level: 'down', rank: RANK.infra, href: '#infrastructure', anchor: checkAnchor('remote', item.id), since: since(item.id) })));
+    issues.push(...items.filter((item) => !item.up).map((item) => ({ hostGroup, name: `${host} · ${item.name}`, detail: diagnostic(item.detail), level: 'down', rank: RANK.infra, href: '#infrastructure', anchor: checkAnchor('remote', item.id), since: since(item.id) })));
   }
   return issues;
 }
@@ -950,7 +1064,8 @@ function groupIssues(issues) {
   const groups = [];
   const byKey = new Map();
   for (const issue of issues) {
-    const key = issue.level === 'down' && !issue.unknown && issue.detail ? `${issue.href}|${issue.detail}` : null;
+    const key = issue.hostGroup ? `host|${issue.hostGroup}`
+      : issue.level === 'down' && !issue.unknown && issue.detail ? `${issue.href}|${issue.detail}` : null;
     const existing = key && byKey.get(key);
     if (existing) { existing.members.push(issue); continue; }
     const group = { ...issue, members: [issue] };
@@ -970,12 +1085,29 @@ function issueLink(issue) {
   return issue.anchor ? '#' + encodeURIComponent(issue.anchor) : issue.href;
 }
 
+// Present related checks together without attributing them to a single cause.
+function hostAlert(group) {
+  const title = `${group.hostGroup} · ${t('hostEvents', group.members.length)}`;
+  const rows = group.members.map((item) => {
+    const severity = item.unknown ? 'unknown' : item.level === 'warn' ? 'warning' : 'down';
+    const prefix = group.hostGroup + ' · ';
+    const fullPrefix = t('gatewayTitle') + ' · ' + prefix;
+    const name = item.name.startsWith(fullPrefix) ? item.name.slice(fullPrefix.length)
+      : item.name.startsWith(prefix) ? item.name.slice(prefix.length) : item.name;
+    const text = [item.detail, sinceText(item.since)].filter(Boolean).join(' · ');
+    return `<li><a href="${esc(issueLink(item))}"><b>${esc(name)}</b><em class="${severity}">${esc(item.severity || t(severity))} ›</em>
+      <span>${esc(text)}</span></a></li>`;
+  });
+  return `<article class="alert host-alert"><h3>${alertIcon}${esc(title)}</h3><ul>${rows.join('')}</ul></article>`;
+}
+
 function alertCard(group) {
+  if (group.hostGroup && group.members.length > 1) return hostAlert(group);
   const section = navLinks.find((link) => link.hash === group.href)?.textContent;
   const severity = group.severity || (group.unknown ? t('unknown') : group.level === 'warn' ? t('warning') : t('down'));
   const category = `${group.unknown ? t('tileRemote') : section} · ${severity}`;
   const cls = `alert ${group.unknown ? 'unknown' : group.level === 'warn' ? 'warn' : ''}`;
-  const since = sinceText(group.members.length > 1 ? earliest(group.members) : group.since, receivedAt);
+  const since = sinceText(group.members.length > 1 ? earliest(group.members) : group.since);
   const timing = since || (group.level === 'down' && !group.unknown ? t('noStart') : '');
   const sinceHtml = timing ? `<span class="since num">${esc(timing)}</span>` : '';
   if (group.members.length === 1) {
@@ -983,10 +1115,10 @@ function alertCard(group) {
   }
   const id = `attention-group-${encodeURIComponent(JSON.stringify([group.href, ...group.members.map((member) => member.name)]))}`;
   const names = group.members.map((member) => member.name);
-  const sameTime = group.members.every((member) => sinceText(member.since, receivedAt) === since);
+  const sameTime = group.members.every((member) => sinceText(member.since) === since);
   const title = group.rank === RANK.product ? t('affected', names.length) : t('groupNames', names, names.length);
   const members = group.members.map((member) => {
-    const memberSince = sameTime ? '' : sinceText(member.since, receivedAt);
+    const memberSince = sameTime ? '' : sinceText(member.since);
     return `<li><a href="${esc(issueLink(member))}">${esc(member.name)}</a>${memberSince ? `<span class="num">${esc(memberSince)}</span>` : ''}</li>`;
   }).join('');
   return `<details class="${cls} alert-group" id="${id}"${$(id)?.open ? ' open' : ''}><summary>${alertIcon}<div><strong>${esc(title)}</strong><span class="alert-detail">${esc(group.detail)}</span><span class="disclosure"><span>${esc(t('expand'))}</span><span>${esc(t('fold'))}</span></span></div>${sinceHtml}</summary><ul class="alert-members">${members}</ul></details>`;
@@ -1036,6 +1168,11 @@ function renderClock() {
   dot.classList.toggle('stale', stale);
   label.textContent = (failed || stale) && checked ? t('lastKnown', timeOfDay(at))
     : failed ? t('offlineTitle') : checked ? t('updated', ago(at)) : lastData ? t('pendingTitle') : t('loading');
+  const clock = $('mobile-clock');
+  clock.hidden = !checked;
+  clock.textContent = !checked ? '' : failed || stale ? t('recentCheck', timeOfDay(at)) : timeOfDay(at);
+  clock.title = label.textContent;
+  if (stale && !failed) $('global-detail').textContent = t('delayed', duration(Date.now() - Date.parse(at)));
   const time = $('state-time');
   time.hidden = !checked;
   time.textContent = !checked ? '' : failed || stale ? t('snapshotAt', dateTime(at)) : `${t('checked', ago(at))} · ${timeOfDay(at)}`;
@@ -1064,7 +1201,7 @@ function warnSummary(warn) {
     count('delivery') && t('warnDelivery', count('delivery')),
     other && t('warnOther', other),
   ].filter(Boolean);
-  return [t('list', parts), warn.some((issue) => issue.tlsExpired) && t('tlsRisk')].filter(Boolean).join(' · ');
+  return [t('list', parts), ...warn.filter((issue) => issue.tlsExpired).map((issue) => `${issue.name} · ${issue.detail}`)].join(' · ');
 }
 
 function renderGlobal(data, remote, issues, ctx) {
@@ -1079,13 +1216,13 @@ function renderGlobal(data, remote, issues, ctx) {
   const impact = [
     unavailable && t('impact', unavailable, data.targets.length),
     ...internal,
-    unknown && t('unknownChecks', unknown),
-    warn.length && t('warnings', warn.length),
+    unknown && `${t('tileRemote')} ${t('unknownChecks', unknown)}`,
+    warn.length && warnSummary(warn),
   ].filter(Boolean).join(' · ');
   const hasChecks = data.targets.length || data.services.length || remote.length || data.heartbeats?.length ||
     data.gateway?.checks?.length || data.certificates?.length || data.domains?.length || Object.keys(data.alertDelivery || {}).length;
   if (failed || outdated) {
-    setHero('offline', t(failed ? 'cachedTitle' : 'staleTitle'), t(failed ? 'cached' : 'delayed'));
+    setHero('offline', t(failed ? 'cachedTitle' : 'staleTitle'), failed ? t('cached') : t('delayed', duration(Date.now() - ctx.anchor)));
   } else if (!ctx.checked) {
     setHero('pending', t('pendingTitle'), t('pendingDetail'));
   } else if (data.maintenance) {
@@ -1097,7 +1234,7 @@ function renderGlobal(data, remote, issues, ctx) {
     $('global-detail').innerHTML = [
       timing && `<strong>${esc(timing)}</strong>`,
       impact && `<span><b>${esc(t('currentImpact'))}</b> · ${esc(impact)}</span>`,
-      data.maintenance.reason && `<span><b>${esc(t('operator'))}</b> · ${esc(data.maintenance.reason)}</span>`,
+      data.maintenance.reason && `<span class="notice"><b>${esc(t('rawNotice'))}</b> · <bdi>${esc(data.maintenance.reason)}</bdi></span>`,
       `<small>${esc(t('during'))}</small>`,
     ].filter(Boolean).join('');
   } else if (down.length && !internal.length && !unavailable) {
@@ -1228,6 +1365,7 @@ function revealIncident(hash, beforeNavigation = false) {
   if (folded) setListExpanded(folded.parentElement, true);
   const details = target.closest('details');
   if (details) details.open = true;
+  if (target.closest('#gateway-checks')) focusGatewayGroup(target);
   if (!beforeNavigation) {
     markDestination();
     target.focus({ preventScroll: true });
@@ -1252,7 +1390,9 @@ function restoreFocus(previous, container) {
     next = [...container.children].find((row) => row.dataset.key === previous.dataset.key);
     if (next && !next.matches('button')) next.tabIndex = -1;
   } else if (previous.matches('a')) {
-    next = [...container.querySelectorAll('a')].find((link) => link.href === previous.href && link.textContent === previous.textContent);
+    const matches = [...container.querySelectorAll('a')].filter((link) => link.href === previous.href);
+    // Relative times inside incident links may change while the keyboard stays on them.
+    next = matches.length === 1 ? matches[0] : matches.find((link) => link.textContent === previous.textContent);
   } else {
     next = container.querySelector(previous.matches('.more') ? '.more' : previous.tagName);
   }

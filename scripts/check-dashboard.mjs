@@ -49,6 +49,10 @@ try {
     assert.equal(await page.textContent('#global-title'), 'No monitoring data');
     await update(data);
     assert.equal(await page.textContent('#global-title'), 'All systems operational');
+    assert.equal(await page.locator('#mobile-clock').isVisible(), width <= 1080);
+    if (width <= 900) {
+      assert.equal(await page.textContent('#mobile-clock'), '12:00');
+    }
     assert.equal(await page.locator('.site-nav a:visible').count(), 3);
     assert.equal(await page.locator('.bars i').count(), 48);
     assert.equal(await page.locator('.latency').isVisible(), true);
@@ -89,6 +93,17 @@ try {
     assert.equal(await page.locator('.history-detail').isVisible(), true);
     await update({ ...data, checkedAt: new Date(now - 240_000).toISOString() });
     assert.equal(await page.textContent('#global-title'), 'Status data out of date');
+    assert.match(await page.textContent('#global-detail'), /4 min ago/);
+    await page.clock.setFixedTime(now + 480_000);
+    await page.evaluate(() => renderClock());
+    assert.match(await page.textContent('#global-detail'), /12 min ago/);
+    await page.clock.setFixedTime(now);
+    await update({ ...data, history24h: { demo: { bars: '1'.repeat(48), uptime: 100 } } });
+    await history.press('Enter');
+    assert.equal(await page.locator('.bars').isVisible(), width > 740);
+    assert.ok(await page.locator('.latency').isVisible());
+    await history.press('Enter');
+    assert.ok(await page.locator('.bars').isVisible());
     const silent = { host: 'Shared', receivedAt: new Date(now - 200_000).toISOString(), items: [{ id: 'disk', name: 'Disk', up: true }] };
     await update({ ...data, checkedAt: new Date(now - 45_000).toISOString(),
       agents: { silent, current: { ...data.agents.sample, host: silent.host } } });
@@ -97,6 +112,24 @@ try {
     assert.equal(await page.locator('#attention .unknown').count(), 1);
     await page.locator('#attention .unknown').press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'check-remote-silent:disk');
+    const checks = ['probe', 'telemetry'].map((name) => ({ id: 'gateway:Node:' + name, name, up: false, detail: name }));
+    const gatewayNode = { name: 'Node', enabled: true, agent: 'silent', reportFresh: false, listeners: [], aliases: [], checks };
+    await update({ ...data, agents: { silent }, gateway: { hosts: [gatewayNode], checks } });
+    assert.equal(await page.locator('.host-alert a').count(), 3);
+    assert.equal(await page.locator('.host-alert .unknown').count(), 1);
+    const offlineLink = page.locator('.host-alert a:has(.unknown)');
+    await offlineLink.focus();
+    await page.clock.setFixedTime(now + 60_000);
+    await page.evaluate(() => refresh());
+    assert.ok(await offlineLink.evaluate((el) => el === document.activeElement));
+    await page.clock.setFixedTime(now);
+    assert.match(await page.textContent('#global-detail'), /Remote checks 1 unknown/);
+    assert.equal(await page.textContent('#summary-gateway'), '0 / 2');
+    await update({ ...data, agents: { silent }, gateway: { hosts: [{ ...gatewayNode, agent: 'other' }], checks } });
+    assert.equal(await page.locator('.host-alert a').count(), 2);
+    await update({ ...data, agents: { silent }, gateway: { hosts: [gatewayNode, { ...gatewayNode, agent: 'other', checks: [] }], checks } });
+    assert.equal(await page.locator('.host-alert').count(), 0);
+    assert.equal(await page.locator('#attention > a.unknown').count(), 1);
     await page.clock.setFixedTime(now + 3_600_000);
     await update(null);
     assert.equal(await page.locator('#attention .unknown .since').count(), 0);
@@ -125,12 +158,14 @@ try {
     ] });
     assert.equal(await page.locator('#attention .alert').count(), 1);
     assert.match(await page.textContent('#cert-list .row:first-child'), /may block HTTPS/);
+    assert.match(await page.textContent('#global-detail'), /expired.example.*Certificate expired. Date unconfirmed/);
     await page.click('#attention a');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'check-cert-expired.example');
     // A linked heartbeat below the fold must be readable on arrival and after a poll or reload.
     const heartbeats = Array.from({ length: 12 }, (_, i) => ({
       id: '工作 ' + i, name: 'Worker ' + i, up: i !== 10, detail: i === 10 ? 'Late' : 'OK',
     }));
+    Object.assign(heartbeats[10], { periodSeconds: 300, detail: 'Late · last ping 19 min ago (expected every 5 min)' });
     await update({ ...data, heartbeats });
     const late = page.locator('#jobs-list .row').nth(10);
     assert.equal(await late.isVisible(), false);
@@ -140,6 +175,8 @@ try {
       if (step === 'reload') await page.reload();
       await late.waitFor({ state: 'visible' });
       assert.match(await late.locator('.destination').innerText(), /Heartbeat/i);
+      assert.equal((await late.innerText()).match(/every 5 min/g)?.length, 1);
+      assert.match(await page.textContent('#attention'), /expected every 5 min/);
       assert.ok(await late.evaluate((el) => document.activeElement === el &&
         el.getBoundingClientRect().top >= document.querySelector('.site-header').getBoundingClientRect().bottom &&
         el.getBoundingClientRect().bottom <= innerHeight), step);
@@ -167,6 +204,7 @@ try {
     await update({ ...data, gateway: {
       hosts: [{ ...host, checks: [probe] }, { name: 'Retired', enabled: false, checks: [] }],
       checks: [probe, shared],
+      usage: { fresh: true, checkedAt: data.checkedAt, windows: [{ id: 'weekly', windowMinutes: 10080, usedPercent: 93 }] },
     } });
     assert.equal(await page.textContent('#summary-gateway'), '1 / 2');
     assert.deepEqual(await page.locator('#gateway-breakdown dd').allTextContents(), ['1/2', '1/1', '0/1']);
@@ -174,6 +212,9 @@ try {
     assert.match(await page.textContent('#attention'), /接近上限/);
     assert.doesNotMatch(await page.textContent('#attention'), /故障/);
     assert.match(await page.textContent('#gateway-failures'), /93%/);
+    const source = page.locator('#gateway-usage-source');
+    await source.locator('summary').press('Enter');
+    assert.match(await source.innerText(), /7%/);
     await page.locator('#gateway-failure-list a').press('Enter');
     const sharedRow = page.locator('[id="check-gateway-gateway:quota:weekly"]');
     await sharedRow.waitFor({ state: 'visible' });
@@ -181,15 +222,35 @@ try {
     assert.ok(await sharedRow.evaluate((el) => el === document.activeElement && el.getClientRects().length > 0));
     assert.match(await sharedRow.innerText(), /93%/);
     assert.match(await sharedRow.innerText(), /共享檢查/);
-    await page.locator('#gateway-checks summary').press('Enter');
+    const scope = page.locator('#gateway-scope-toggle');
+    const visibleChecks = page.locator('#gateway-check-list .row:visible');
+    assert.equal(await visibleChecks.count(), 1);
+    assert.ok(await scope.evaluate((el) => el.getBoundingClientRect().top >= document.querySelector('.site-header').getBoundingClientRect().bottom));
+    await scope.press('Enter');
+    await page.evaluate(() => refresh());
+    assert.equal(await visibleChecks.count(), 2);
+    assert.ok(await scope.evaluate((el) => el === document.activeElement));
+    assert.ok(await source.evaluate((el) => el.open));
+    await scope.press('Enter');
+    assert.equal(await visibleChecks.count(), 1);
+    const summary = page.locator('#gateway-checks summary');
+    await summary.press('Enter');
+    await scope.waitFor({ state: 'hidden' });
+    await summary.press('Enter');
+    assert.equal(await visibleChecks.count(), 2);
+    await summary.press('Enter');
     await page.locator('#attention a').press('Enter');
     await sharedRow.waitFor({ state: 'visible' });
     await page.click('#lang-toggle');
     assert.ok(await sharedRow.isVisible());
+    assert.equal(await visibleChecks.count(), 1);
+    assert.ok(await source.evaluate((el) => el.open));
     await update({ ...data, gateway: {
       hosts: [{ ...host, checks: [{ up: true }] }],
       checks: [probe, { ...shared, id: 'legacy', up: true }],
     } });
+    assert.equal(await visibleChecks.count(), 2);
+    assert.equal(await scope.isVisible(), false);
     assert.match(await page.textContent('#gateway-breakdown-note'), /difference of 1/);
     assert.deepEqual(await page.locator('#gateway-check-list .group-title span').allTextContents(), ['Host not confirmed']);
     snapshot = { ...data, targets: [{ ...target, id: '示範 demo' }] };
