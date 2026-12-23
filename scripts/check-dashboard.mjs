@@ -1,0 +1,101 @@
+// Optional browser regression check. Install Playwright and its Chromium locally,
+// then run `node scripts/check-dashboard.mjs`. No server, probes or credentials.
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const browser = await chromium.launch();
+try {
+  for (const width of [320, 390, 768, 1440]) {
+    const page = await browser.newPage({
+      viewport: { width, height: 844 }, reducedMotion: 'reduce',
+      hasTouch: width < 768, isMobile: width < 768, timezoneId: 'Asia/Taipei',
+    });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.setDefaultTimeout(4000);
+    const now = Date.parse('2026-11-13T04:00:00Z');
+    await page.clock.setFixedTime(now);
+    const target = { id: 'demo', name: 'Example', url: 'https://example.org', up: true, latencyMs: 120 };
+    const data = {
+      checkedAt: new Date(now).toISOString(), targets: [target],
+      history24h: { demo: { bars: '0' + '1'.repeat(46) + '2', uptime: 99.999 } },
+      agents: { sample: { receivedAt: new Date(now - 30_000).toISOString(), items: [{ id: 'disk', name: 'Disk', up: true }] } },
+      services: Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: 'Service ' + i, up: true })),
+    };
+    let snapshot = null;
+    await page.route('**/*', (route) => {
+      const { origin, pathname } = new URL(route.request().url());
+      if (origin !== 'https://status.test') return route.abort();
+      if (pathname === '/api/status') return route.fulfill(snapshot ? { json: snapshot } : { status: 503 });
+      const path = fileURLToPath(new URL('../public/' + (pathname === '/' ? 'index.html' : pathname.slice(1)), import.meta.url));
+      return route.fulfill({ path });
+    });
+    await page.goto('https://status.test/');
+    await page.waitForSelector('.hero.offline');
+    assert.equal(await page.locator('.site-nav').isVisible(), false);
+    await page.click('#lang-toggle');
+    assert.equal(await page.textContent('#global-title'), 'Status data unavailable');
+    async function update(next) {
+      snapshot = next;
+      await page.click('#refresh');
+      await page.waitForSelector('#refresh:not([aria-disabled])');
+      assert.deepEqual(errors, []);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+    await update({ checkedAt: null, targets: [], services: [] });
+    assert.equal(await page.textContent('#global-title'), 'Waiting for first checks');
+    await update({ checkedAt: data.checkedAt, targets: [], services: [] });
+    assert.equal(await page.textContent('#global-title'), 'No monitoring data');
+    await update(data);
+    assert.equal(await page.textContent('#global-title'), 'All systems operational');
+    assert.equal(await page.locator('.site-nav a:visible').count(), 3);
+    assert.equal(await page.locator('.bars i').count(), 48);
+    assert.equal(await page.locator('.latency').isVisible(), true);
+    assert.equal(await page.textContent('.uptime strong'), '99.99%');
+    const history = page.locator('.history-toggle');
+    await history.press('Enter');
+    assert.equal(await page.locator('.history-detail li').count(), 2);
+    await page.click('#docker-list .more');
+    assert.equal(await page.locator('#docker-list .row:visible').count(), 12);
+    const row = await page.evaluate(() => document.activeElement.textContent);
+    await page.evaluate(() => refresh());
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), row);
+    await page.clock.setFixedTime(now + 240_000);
+    await update(null);
+    assert.equal(await page.locator('#attention-section').isVisible(), false);
+    assert.equal(await page.textContent('#remote-total'), '1/1');
+    await page.clock.setFixedTime(now);
+    assert.equal(await page.textContent('#global-title'), 'Unable to refresh status');
+    assert.equal(await page.locator('.history-detail').isVisible(), true);
+    await update({ ...data, checkedAt: new Date(now - 240_000).toISOString() });
+    assert.equal(await page.textContent('#global-title'), 'Status data out of date');
+    await update({ ...data, services: [], errors: ['Docker status temporarily unavailable'] });
+    assert.equal(await page.textContent('#global-title'), 'Some monitoring data is unavailable');
+    await update({ ...data, certificates: [
+      { host: 'a.example', ok: true, daysRemaining: -1 },
+      { host: 'b.example', ok: true, daysRemaining: 0 },
+    ] });
+    assert.deepEqual(await page.locator('#cert-list .days').allTextContents(), ['Expired', 'Under 24 h']);
+    await update({ ...data, targets: [{ ...target, up: false, detail: 'Timeout' }], uptime: { demo: { d30: { uptime: 100 } } } });
+    assert.equal(await page.textContent('.uptime strong'), '99.99%');
+    await page.click('#attention a');
+    assert.equal(await page.evaluate(() => location.hash), '#product-demo');
+    await page.click('#lang-toggle');
+    assert.equal(await page.locator('.history-detail').isVisible(), true);
+    assert.equal(await page.locator('#docker-list .row:visible').count(), 12);
+    await page.click('#docker-list .more');
+    assert.equal(await page.locator('#docker-list .row:visible').count(), 8);
+    assert.deepEqual(errors, []);
+    snapshot = { ...data, targets: [{ ...target, id: '示範 demo' }] };
+    await page.goto('https://status.test/#product-' + encodeURIComponent('示範 demo'));
+    await page.reload();
+    await page.waitForSelector('.monitor');
+    assert.equal(await page.evaluate(() => scrollY > 0), true);
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log('Dashboard checks passed at', width);
+  }
+} finally {
+  await browser.close();
+}
