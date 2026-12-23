@@ -70,6 +70,20 @@ try {
     assert.equal(await page.locator('.history-detail').isVisible(), true);
     await update({ ...data, checkedAt: new Date(now - 240_000).toISOString() });
     assert.equal(await page.textContent('#global-title'), 'Status data out of date');
+    const silent = { host: 'Shared', receivedAt: new Date(now - 200_000).toISOString(), items: [{ id: 'disk', name: 'Disk', up: true }] };
+    await update({ ...data, checkedAt: new Date(now - 45_000).toISOString(),
+      agents: { silent, current: { ...data.agents.sample, host: silent.host } } });
+    assert.equal(await page.textContent('#global-title'), 'Some monitoring data is unavailable');
+    assert.equal(await page.textContent('#remote-total'), '1/2');
+    assert.equal(await page.locator('#attention .unknown').count(), 1);
+    const failures = ['A', 'B', 'C', 'D', 'E', 'F', 'F', 'G'].map((detail, index) =>
+      ({ ...target, id: 'issue-' + index, name: 'Demo ' + index, up: false, detail }));
+    await update({ ...data, targets: [target, ...failures] });
+    await page.click('#attention .more');
+    await page.evaluate(() => refresh());
+    assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('details[open] li').count(), 2);
     await update({ ...data, services: [], errors: ['Docker status temporarily unavailable'] });
     assert.equal(await page.textContent('#global-title'), 'Some monitoring data is unavailable');
     await update({ ...data, certificates: [

@@ -23,6 +23,8 @@ const STRINGS = {
     description: 'Sky Hong 各項產品、基礎設施與 AI 閘道的即時服務狀態。',
     navProducts: '產品', navInfra: '基礎設施', navJobs: '排程工作', navExpiry: '到期', navGateway: 'AI 閘道',
     loading: '載入中…', checking: '正在檢查所有系統', fetching: '正在取得目前的服務狀態。',
+    previous: '上次', noStart: '開始時間未知', affectedNames: '受影響的端點', currentImpact: '目前影響',
+    failedCount: (n) => `${n} 故障`, fromBin: (time, age) => `首個異常時段 ${time}（約 ${age}前）`,
     lastKnown: (at) => `上次紀錄 · ${at}`, noHistory: '尚無歷史資料', pendingStats: '長期統計待確認',
     impact: (n, total) => `${total} 個公開端點中有 ${n} 個無法使用`,
     otherFailures: (n) => `${n} 項內部檢查異常`, unknownChecks: (n) => `${n} 項未知`, warnings: (n) => `${n} 項提醒`,
@@ -52,8 +54,8 @@ const STRINGS = {
     justNow: '剛剛', never: '從未', minutesAgo: (n) => `${n} 分鐘前`, hoursAgo: (n) => `${n} 小時前`, daysAgo: (n) => `${n} 天前`,
     inDays: (d, h) => `${d} 天 ${h} 小時後`, inHours: (h) => `${h} 小時後`, inMinutes: (m) => `${m} 分鐘後`,
     durMinutes: (m) => `${m} 分鐘`, durHours: (h, m) => (m ? `${h} 小時 ${m} 分` : `${h} 小時`),
-    since: (time, duration, approx) => `${approx ? '約 ' : ''}${time} 起 · 已 ${duration}`,
-    sinceOver24h: '超過 24 小時',
+    since: (time, duration) => `${time} 起 · 已 ${duration}`,
+    sinceOver24h: '過去 24 小時每格皆有失敗',
     updated: (ago) => `${ago}更新`, checked: (ago) => `${ago}檢查`,
     // hero
     pendingTitle: '等待首次檢查', pendingDetail: '監控剛啟動，結果將在一分鐘內出現。',
@@ -109,6 +111,8 @@ const STRINGS = {
     description: "Live service, infrastructure, and AI gateway status for Sky Hong's projects.",
     navProducts: 'Products', navInfra: 'Infrastructure', navJobs: 'Jobs', navExpiry: 'Expiry', navGateway: 'AI gateway',
     loading: 'Loading…', checking: 'Checking systems', fetching: 'Retrieving the latest status.',
+    previous: 'Last known', noStart: 'Start unknown', affectedNames: 'Affected endpoints', currentImpact: 'Current impact',
+    failedCount: (n) => `${n} down`, fromBin: (time, age) => `First affected interval ${time} (~${age} ago)`,
     lastKnown: (at) => `Last known · ${at}`, noHistory: 'No history yet', pendingStats: 'Long-term data unconfirmed',
     impact: (n, total) => `${n} of ${total} public endpoints unavailable`,
     otherFailures: (n) => `${n} internal ${n === 1 ? 'check' : 'checks'} failed`, unknownChecks: (n) => `${n} unknown`, warnings: (n) => `${n} ${n === 1 ? 'warning' : 'warnings'}`,
@@ -137,8 +141,8 @@ const STRINGS = {
     justNow: 'just now', never: 'never', minutesAgo: (n) => `${n} min ago`, hoursAgo: (n) => `${n} h ago`, daysAgo: (n) => `${n} d ago`,
     inDays: (d, h) => `in ${d} d ${h} h`, inHours: (h) => `in ${h} h`, inMinutes: (m) => `in ${m} min`,
     durMinutes: (m) => `${m} min`, durHours: (h, m) => (m ? `${h} h ${m} min` : `${h} h`),
-    since: (time, duration, approx) => `since ${approx ? '~' : ''}${time} · ${duration}`,
-    sinceOver24h: 'over 24 h',
+    since: (time, duration) => `since ${time} · ${duration}`,
+    sinceOver24h: 'Failures in every interval over 24 h',
     updated: (ago) => `Updated ${ago}`, checked: (ago) => `Checked ${ago}`,
     pendingTitle: 'Waiting for first checks', pendingDetail: 'Monitoring just started; results appear within a minute.',
     okTitle: 'All systems operational', okDetail: 'Every monitored product, runtime, job and gateway is responding normally.',
@@ -276,6 +280,7 @@ function remoteItems(agents, anchor) {
     return (agent.items || []).map((item) => ({
       ...item,
       id: `${id}:${item.id}`,
+      agentId: id,
       host: agent.host || id,
       fresh,
       receivedAt: agent.receivedAt,
@@ -299,8 +304,9 @@ document.addEventListener('click', (event) => {
   button.textContent = expanded ? t('fewer') : t('showMore', extra.length);
   // The button moves down the page on expansion. Start reading at the new rows.
   if (expanded) {
-    extra[0].tabIndex = -1;
-    extra[0].focus({ preventScroll: true });
+    const first = extra[0].querySelector('summary') || extra[0];
+    if (!first.matches('summary, a')) first.tabIndex = -1;
+    first.focus({ preventScroll: true });
     extra[0].scrollIntoView({ block: 'nearest' });
   } else button.scrollIntoView({ block: 'nearest' });
 });
@@ -338,7 +344,11 @@ function failingSince(id, history, anchor) {
 function sinceText(since, now = Date.now()) {
   if (!since) return '';
   if (since.whole) return t('sinceOver24h');
-  return t('since', timeOfDay(since.at), duration(now - since.at), since.approx);
+  if (since.approx) {
+    const range = `${timeOfDay(since.at)}–${timeOfDay(since.at + BIN_MS)}`;
+    return t('fromBin', range, duration(now - since.at));
+  }
+  return t('since', timeOfDay(since.at), duration(now - since.at));
 }
 
 function barsHtml(bars, anchor) {
@@ -354,6 +364,13 @@ function barsHtml(bars, anchor) {
 function diagnostic(text) {
   if (lang === 'en' || !text) return text;
   return text
+    .replace(/^running · (healthy · )?up (\d+) days?$/, (_, healthy, days) => `${healthy ? '健康 · ' : ''}已執行 ${days} 天`)
+    .replace(/(\d+)% used\b/g, '已使用 $1%')
+    .replace(/([\d.]+ [GMKT]B) free\b/g, '可用 $1')
+    .replace(/(\d+)% remaining\b/g, '剩餘 $1%')
+    .replace(/^priority (\d+) · /, '優先順序 $1 · ')
+    .replace(/^mirror of (.+?) · /, '$1 的鏡像 · ')
+    .replace(/^reported by host agent/, '由主機代理程式回報')
     .replace(/^Slow: (\d+)ms > (\d+)ms$/, '回應緩慢 · $1 ms 超過 $2 ms 門檻')
     .replace(/^Slow response · ([\d.]+) s exceeds the ([\d.]+) s threshold$/, '回應緩慢 · $1 秒超過 $2 秒門檻')
     .replace(/^(\d+\/\d+) (?:replicas )?running(, (\d+) failed)?$/, (_, count, __, failed) => `${count} 個副本執行中${failed ? `，${failed} 個失敗` : ''}`)
@@ -385,6 +402,7 @@ function slaSummary(target, data) {
   const windowTip = (window) => {
     if (window?.uptime == null) return '—';
     if (unconfirmed(window)) return t('pendingStats');
+    if (window.complete) return pct(window.uptime);
     return t('windowTip', pct(window.uptime), window.observedDays || 0, window.windowDays || 0);
   };
   const periods = [[t('hours24'), day], ...[7, 30, 90].map((days) => [t('days', days), windowTip(windows[`d${days}`])])];
@@ -485,7 +503,7 @@ function renderInfrastructure(data, remote) {
     const healthy = items.filter((item) => item.up).length;
     const heading = `<div class="group-title"><span>${esc(host)}</span><b>${healthy}/${items.length}</b></div>`;
     return items.map((item, index) => {
-      const check = row(item.name, item.detail, item.fresh ? item.up : null, !item.fresh ? t('stale') : item.up ? t('running') : t('down'), { key: item.id, tag: item.kind === 'Host metric' ? t('tagHost') : null, meter: item.kind === 'Host metric' ? meterHtml(item.detail) : '' });
+      const check = row(item.name, diagnostic(item.detail), item.fresh ? item.up : null, !item.fresh ? t('stale') : item.up ? t('running') : t('down'), { key: item.id, tag: item.kind === 'Host metric' ? t('tagHost') : null, meter: item.kind === 'Host metric' ? meterHtml(item.detail) : '' });
       return index ? check : `<div class="host-start" data-key="${esc(item.id)}">${heading}${check}</div>`;
     });
   });
@@ -578,7 +596,7 @@ function gatewayHostPanel(host, history) {
     for (const listener of host.listeners) {
       const uptime = listener.id === 'probe' ? historyFor(`gateway:${host.name}:probe`, history).uptime : null;
       const latency = listener.up && listener.latencyMs != null ? ` · ${number(listener.latencyMs)} ms` : ` · ${listener.detail}`;
-      rows.push(row(listener.name, `${listener.source}${latency}${uptime == null ? '' : ` · ${t('over24h', pct(uptime))}`}`, listener.up, listener.up ? t('serving') : t('down'), { tag: t('tagListener') }));
+      rows.push(row(listener.name, `${diagnostic(listener.source)}${latency}${uptime == null ? '' : ` · ${t('over24h', pct(uptime))}`}`, listener.up, listener.up ? t('serving') : t('down'), { tag: t('tagListener') }));
     }
     for (const alias of host.aliases) {
       const label = alias.up ? t('mapped') : alias.paused ? t('paused') : alias.listed === false ? t('missing') : t('drift');
@@ -589,7 +607,7 @@ function gatewayHostPanel(host, history) {
       // A mirror of a rejected login is neutral here; the owning host's row is the one that needs action.
       const state = stale || (account.up && account.loginRejected) ? null : account.up && account.remainingPercent === 0 ? 'warn' : account.up;
       const badge = stale ? t('stale') : account.loginRejected ? t('relogin') : !account.up ? t('expired') : account.remainingPercent === 0 ? t('usedUp') : t('valid');
-      rows.push(row(account.label, account.detail, state, badge, { tag: account.mirror === 'peer' ? t('tagMirror') : t('tagLogin') }));
+      rows.push(row(account.label, diagnostic(account.detail), state, badge, { tag: account.mirror === 'peer' ? t('tagMirror') : t('tagLogin') }));
     }
     if (host.credential) {
       const credential = host.credential;
@@ -660,9 +678,10 @@ function collectIssues(data, remote, ctx) {
 // A silent agent is one incident, not one per item it used to report.
 function remoteIssues(remote, since) {
   const issues = [];
-  for (const host of [...new Set(remote.map((item) => item.host))]) {
-    const items = remote.filter((item) => item.host === host);
-    if (items.length && items.every((item) => !item.fresh)) {
+  for (const agentId of new Set(remote.map((item) => item.agentId))) {
+    const items = remote.filter((item) => item.agentId === agentId);
+    const { host, fresh } = items[0];
+    if (!fresh) {
       const at = Date.parse(items[0].receivedAt || '');
       issues.push({ name: t('agentOffline', host), unknown: items.length, detail: t('agentOfflineDetail', ago(items[0].receivedAt), items.length), level: 'down', rank: RANK.infra, href: '#infrastructure', since: Number.isFinite(at) ? { at, whole: false, approx: false } : null });
       continue;
@@ -677,7 +696,7 @@ function groupIssues(issues) {
   const groups = [];
   const byKey = new Map();
   for (const issue of issues) {
-    const key = issue.level === 'down' && issue.detail ? `${issue.rank}|${issue.detail}` : null;
+    const key = issue.level === 'down' && !issue.unknown && issue.detail ? `${issue.rank}|${issue.detail}` : null;
     const existing = key && byKey.get(key);
     if (existing) { existing.members.push(issue); continue; }
     const group = { ...issue, members: [issue] };
@@ -699,20 +718,22 @@ function issueLink(issue) {
 
 function alertCard(group) {
   const cls = `alert ${group.unknown ? 'unknown' : group.level === 'warn' ? 'warn' : ''}`;
-  const since = sinceText(group.members.length > 1 ? earliest(group.members) : group.since);
-  const sinceHtml = since ? `<span class="since num">${esc(since)}</span>` : '';
+  const since = sinceText(group.members.length > 1 ? earliest(group.members) : group.since, receivedAt);
+  const timing = since || (group.level === 'down' ? t('noStart') : '');
+  const sinceHtml = timing ? `<span class="since num">${esc(timing)}</span>` : '';
   if (group.members.length === 1) {
     return `<a class="${cls}" href="${esc(issueLink(group))}">${alertIcon}<div><strong>${esc(group.name)}</strong><span class="alert-detail">${esc(group.detail || t('needsReview'))}</span></div>${sinceHtml}</a>`;
   }
   const id = `attention-group-${encodeURIComponent(JSON.stringify([group.rank, ...group.members.map((member) => member.name)]))}`;
   const names = group.members.map((member) => member.name);
-  const sameTime = group.members.every((member) => sinceText(member.since) === since);
+  const sameTime = group.members.every((member) => sinceText(member.since, receivedAt) === since);
+  const preview = group.rank === RANK.product ? `<span class="affected-preview">${esc(t('groupNames', names, names.length))}</span>` : '';
   const title = group.rank === RANK.product ? t('affected', names.length) : t('groupNames', names, names.length);
   const members = group.members.map((member) => {
-    const memberSince = sameTime ? '' : sinceText(member.since);
+    const memberSince = sameTime ? '' : sinceText(member.since, receivedAt);
     return `<li><a href="${esc(issueLink(member))}">${esc(member.name)}</a>${memberSince ? `<span class="num">${esc(memberSince)}</span>` : ''}</li>`;
   }).join('');
-  return `<details class="${cls} alert-group" id="${id}"${$(id)?.open ? ' open' : ''}><summary>${alertIcon}<div><strong>${esc(title)}</strong><span class="alert-detail">${esc(group.detail)}</span><span class="disclosure"><span>${esc(t('expand'))}</span><span>${esc(t('fold'))}</span></span></div>${sinceHtml}</summary><ul class="alert-members">${members}</ul></details>`;
+  return `<details class="${cls} alert-group" id="${id}"${$(id)?.open ? ' open' : ''}><summary>${alertIcon}<div><strong>${esc(title)}</strong>${preview}<span class="alert-detail">${esc(group.detail)}</span><span class="disclosure"><span>${esc(t('expand'))}</span><span>${esc(t('fold'))}</span></span></div>${sinceHtml}</summary><ul class="alert-members">${members}</ul></details>`;
 }
 
 function renderAttention(issues) {
@@ -723,17 +744,23 @@ function renderAttention(issues) {
 }
 
 function tile(id, { up, total, slow = 0, unknown = 0 }) {
-  const slowNote = slow ? ` · ${esc(t('slowCount', slow))}` : '';
-  const unknownNote = unknown ? ` · ${esc(t('unknownChecks', unknown))}` : '';
-  $(`summary-${id}`).innerHTML = total ? `${up}<small> / ${total}${slowNote}${unknownNote}</small>` : '–';
+  const down = total - up - unknown;
+  const notes = [down && t('failedCount', down), slow && t('slowCount', slow), unknown && t('unknownChecks', unknown)].filter(Boolean);
+  const summary = $(`summary-${id}`);
   const meter = $(`meter-${id}`);
-  meter.style.width = `${total ? (up / total) * 100 : 0}%`;
-  // Coloured by the worst member, not by the ratio: one product down is red.
-  meter.className = up + unknown < total ? 'bad' : unknown ? 'unknown' : slow ? 'warn' : '';
-  meter.closest('.stat-tile').dataset.state = meter.className;
+  const tile = meter.closest('.stat-tile');
+  summary.innerHTML = total ? `${up}<small> / ${total}</small>` : '–';
+  tile.querySelector('.tile-note')?.remove();
+  if (notes.length) summary.insertAdjacentHTML('afterend', `<span class="tile-note">${esc(notes.join(' · '))}</span>`);
+  tile.dataset.state = down ? 'bad' : unknown ? 'unknown' : slow ? 'warn' : '';
+  // Each colour spans only its own share of checks, including unknowns.
+  const segments = [['up', up - slow], ['warn', slow], ['bad', down], ['unknown', unknown]];
+  meter.innerHTML = segments.filter(([, count]) => count > 0).map(([state, count]) =>
+    `<i class="${state}" style="width:${100 * count / total}%"></i>`).join('');
 }
 
 let lastData = null;
+let receivedAt = null;
 let failed = false;
 let outdated = false;
 
@@ -800,7 +827,8 @@ function renderGlobal(data, remote, issues, ctx) {
   } else if (data.maintenance) {
     const end = Date.parse(data.maintenance.end);
     const timing = Number.isFinite(end) ? t('ends', dateTime(end)) : '';
-    setHero('maintenance', t('maintenanceTitle'), [data.maintenance.reason, t('during'), timing].filter(Boolean).join(' '));
+    const effects = impact && `${t('currentImpact')} · ${impact}`;
+    setHero('maintenance', t('maintenanceTitle'), [effects, data.maintenance.reason, t('during'), timing].filter(Boolean).join('\n'));
   } else if (down.length && !other && !unavailable) {
     setHero('warn', t('incomplete'), impact);
   } else if (down.length) {
@@ -814,7 +842,17 @@ function renderGlobal(data, remote, issues, ctx) {
   } else {
     setHero('', t('okTitle'), t('okDetail'));
   }
-  document.body.classList.toggle('historical', (failed || outdated) && ctx.checked);
+  const affected = data.targets.filter((target) => !target.up).map((target) => target.name);
+  const preview = $('impact-names');
+  preview.hidden = !affected.length || failed || outdated || !ctx.checked;
+  preview.textContent = preview.hidden ? '' : `${t('affectedNames')} · ${t('groupNames', affected, affected.length)}`;
+  const historical = (failed || outdated) && ctx.checked;
+  document.body.classList.toggle('historical', historical);
+  if (historical) {
+    for (const label of document.querySelectorAll('.monitor .pill, .group-title b')) {
+      label.prepend(t('previous') + (label.matches('.pill') ? ' ' : ' · '));
+    }
+  }
   $('summary').hidden = !ctx.checked || !hasChecks;
   $('last-check').classList.toggle('disconnected', failed || outdated);
   $('last-check').hidden = !ctx.checked && !failed;
@@ -867,7 +905,9 @@ function render(data) {
   const checkedAt = Date.parse(data.checkedAt || '');
   const checked = Number.isFinite(checkedAt) && checkedAt > 0;
   const ctx = { checked, anchor: checked ? checkedAt : Date.now() };
-  const remote = remoteItems(data.agents, ctx.anchor);
+  // Agents post independently between scheduled checks. Freeze the last
+  // successful receipt time across retries, theme and language changes.
+  const remote = remoteItems(data.agents, receivedAt);
   renderProducts(data, ctx);
   renderInfrastructure(data, remote);
   renderJobs(data);
@@ -916,6 +956,7 @@ async function load() {
     const data = await response.json();
     if (!Array.isArray(data?.targets) || !Array.isArray(data.services)) throw new Error('Invalid snapshot');
     lastData = data;
+    receivedAt = Date.now();
     failed = false;
   } catch {
     failed = true;
