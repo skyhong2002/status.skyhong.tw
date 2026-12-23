@@ -79,6 +79,8 @@
         <div class="attention-list" id="attention"></div>
       </section>
 
+      <div id="recoveries" hidden></div>
+
       <section class="section" id="products">
         <div class="section-heading">
           <div><span class="eyebrow" data-i18n="productsEyebrow">外部探測</span><h2 data-i18n="productsTitle">產品與服務</h2></div>
@@ -146,6 +148,11 @@
         <article class="panel gateway-overview" id="gateway-overview" hidden>
           <dl class="gateway-breakdown" id="gateway-breakdown"></dl>
           <p class="gateway-note" id="gateway-breakdown-note"></p>
+          <div class="gateway-failures" id="gateway-failures" hidden>
+            <h3 id="gateway-failures-title"></h3>
+            <ul class="list" id="gateway-failure-list" aria-labelledby="gateway-failures-title"></ul>
+            <p class="gateway-note" id="gateway-quota-note" hidden></p>
+          </div>
           <details id="gateway-checks">
             <summary><span class="disclosure"><span id="gateway-checks-show">查看全部檢查</span><span data-i18n="gatewayHideChecks">收合檢查清單</span></span></summary>
             <div class="list" id="gateway-check-list"></div>
@@ -153,7 +160,7 @@
         </article>
         <div class="panel-grid gateway-grid">
           <div class="gateway-hosts" id="gateway-hosts"></div>
-          <article class="panel">
+          <article class="panel gateway-usage-panel">
             <div class="panel-head"><div><span class="kicker" id="gateway-plan" data-i18n="gatewayPlan">Codex 訂閱</span><h3 data-i18n="usageTitle">用量額度</h3></div><strong class="panel-count" id="gateway-usage-total">–</strong></div>
             <div class="gateway-usage" id="gateway-usage"></div>
           </article>

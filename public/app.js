@@ -23,8 +23,12 @@ const STRINGS = {
     description: 'Sky Hong 各項產品、基礎設施與 AI 閘道的即時服務狀態。',
     navProducts: '產品', navInfra: '基礎設施', navJobs: '排程工作', navExpiry: '到期', navGateway: 'AI 閘道',
     loading: '載入中…', checking: '正在檢查所有系統', fetching: '正在取得目前的服務狀態。',
-    tlsRisk: '憑證已過期，可能無法透過 HTTPS 連線。', passed: '通過檢查的端點', operator: '維護公告', unknown: '未知', warning: '提醒',
-    healthyCount: (n) => `${n} 正常`, previous: '上次', noStart: '開始時間未知', affectedNames: '受影響的端點', currentImpact: '目前影響',
+    failedInterval: '異常時段', recovered: '近 24 小時已恢復的服務', recoveryAction: '查看紀錄', previousFailure: '舊紀錄只保留時段，未記錄原因與確切中斷時間。',
+    lastFailure: '最近一次異常', cause: '最後一次失敗', timeout: '連線逾時', dns: 'DNS 解析失敗', unreachable: '無法連線', content: '網頁內容不符',
+    failedRun: (n) => `連續 ${n} 次檢查失敗`, nextPass: (at) => `下次檢查通過於 ${at}`, snapshotAt: (at) => `上次成功取得的資料 · ${at}`,
+    quotaHigh: '額度接近上限', quotaFull: '額度已用盡', quotaCount: (n) => `${n} 項額度提醒`, expiredOn: (date) => `已於 ${date} 到期`,
+    tlsRisk: '憑證已過期，可能無法透過 HTTPS 連線。', passed: '正常端點', operator: '維護公告', unknown: '未知', warning: '提醒',
+    previous: '上次', noStart: '開始時間未知', affectedNames: '受影響的端點', currentImpact: '目前影響',
     failedCount: (n) => `${n} 故障`, fromBin: (time, age) => `首個異常時段 ${time}（距時段開始 ${age}）`,
     historyAction: '歷史紀錄', failedBins: (n) => `${n} 格有失敗`, missingBins: (n) => `${n} 格無資料`,
     lastKnown: (at) => `上次紀錄 · ${at}`, noHistory: '尚無歷史資料', pendingStats: '長期統計待確認',
@@ -105,7 +109,13 @@ const STRINGS = {
     gatewayHost: '閘道主機', hostOff: '閘道主機 · 關閉', hostDrift: '閘道主機 · 設定不一致',
     policy: (rev) => `政策 ${rev}`, policyUnknown: '政策未知', hostCount: (n) => `${n} 台主機`, onePerHost: '每台主機一個閘道',
     resets: (date, until) => `${date} 重置 · ${until}`,
-    usageRead: (ago) => `${ago}透過 codex app-server 讀取，不消耗額度。`, usageNever: '尚未讀取用量。', telemetryStale: '遙測資料過時 · ', limitReached: '已達速率上限。',
+    usageRead: (ago) => `${ago}透過 codex app-server 讀取，不消耗額度。`, usageNever: '尚未讀取用量。', telemetryStale: '遙測資料過時 · ', limitReached: '來源回報此帳號已達用量上限，未標明是哪個視窗。',
+    gatewayFailing: (n) => `未通過 ${n} 項`, quotaLimited: '帳號已達上限',
+    quotaCheckNote: '單一視窗用量達 90% 或帳號達上限就會觸發額度提醒。服務仍可能正常回應。',
+    loginQuotaTitle: '登入與鏡像列的剩餘額度', loginQuotaSource: '各主機分別回報每個登入的剩餘額度，未指定額度視窗。',
+    windowQuotaTitle: '這張卡的額度視窗', windowQuotaSource: '僅計入 codex app-server 目前登入的帳號。',
+    windowAccountMatch: '這個帳號符合閘道已啟用的某個登入，但資料未標明是哪一個。', windowAccountMismatch: '這個帳號與閘道已啟用的登入不符。', windowAccountUnknown: '目前無法確認這個帳號是否為閘道的登入。',
+    quotaCompare: '兩組數字來源不同，不能直接互換或相加。',
     weeklyWindow: '每週額度', dayWindow: (n) => `${n} 天額度`, hourWindow: (n) => `${n} 小時額度`, minuteWindow: (n) => `${n} 分鐘額度`,
     // attention
     agentOffline: (host) => `${host} · 代理程式離線`, agentOfflineDetail: (ago, n) => `${ago}起無回報；${n} 個監控項目狀態不明`,
@@ -118,8 +128,12 @@ const STRINGS = {
     description: "Live service, infrastructure, and AI gateway status for Sky Hong's projects.",
     navProducts: 'Products', navInfra: 'Infrastructure', navJobs: 'Jobs', navExpiry: 'Expiry', navGateway: 'AI gateway',
     loading: 'Loading…', checking: 'Checking systems', fetching: 'Retrieving the latest status.',
-    tlsRisk: 'An expired certificate may block HTTPS access.', passed: 'Passing probes', operator: 'Operator notice', unknown: 'Unknown', warning: 'Warning',
-    healthyCount: (n) => `${n} healthy`, previous: 'Last known', noStart: 'Start unknown', affectedNames: 'Affected endpoints', currentImpact: 'Current impact',
+    failedInterval: 'Affected interval', recovered: 'Recovered in the last 24 h', recoveryAction: 'View history', previousFailure: 'Only intervals were saved. Cause and exact downtime are unavailable.',
+    lastFailure: 'Latest incident', cause: 'Last failed check', timeout: 'Timed out', dns: 'DNS resolution failed', unreachable: 'Unreachable', content: 'Content check failed',
+    failedRun: (n) => n === 1 ? '1 failed check' : `${n} consecutive failed checks`, nextPass: (at) => `Next passing check at ${at}`, snapshotAt: (at) => `Last successful snapshot · ${at}`,
+    quotaHigh: 'Near quota limit', quotaFull: 'Quota exhausted', quotaCount: (n) => `${n} quota alert${n === 1 ? '' : 's'}`, expiredOn: (date) => `Expired on ${date}`,
+    tlsRisk: 'An expired certificate may block HTTPS access.', passed: 'Healthy endpoints', operator: 'Operator notice', unknown: 'Unknown', warning: 'Warning',
+    previous: 'Last known', noStart: 'Start unknown', affectedNames: 'Affected endpoints', currentImpact: 'Current impact',
     failedCount: (n) => `${n} down`, fromBin: (time, age) => `First failure in ${time} · interval began ${age} ago`,
     historyAction: 'History', failedBins: (n) => `Failures in ${n} bar${n === 1 ? '' : 's'}`, missingBins: (n) => `${n} bar${n === 1 ? '' : 's'} without data`,
     lastKnown: (at) => `Last known · ${at}`, noHistory: 'No history yet', pendingStats: 'Long-term data unconfirmed',
@@ -192,7 +206,13 @@ const STRINGS = {
     gatewayHost: 'Gateway host', hostOff: 'Gateway host · off', hostDrift: 'Gateway host · config drift',
     policy: (rev) => `Policy ${rev}`, policyUnknown: 'Policy unknown', hostCount: (n) => `${n} ${n === 1 ? 'host' : 'hosts'}`, onePerHost: 'one gateway per host',
     resets: (date, until) => `Resets ${date} · ${until}`,
-    usageRead: (ago) => `Read ${ago} via the codex app-server, without spending quota.`, usageNever: 'Usage has not been read yet.', telemetryStale: 'Telemetry stale · ', limitReached: 'Rate limit reached.',
+    usageRead: (ago) => `Read ${ago} via the codex app-server, without spending quota.`, usageNever: 'Usage has not been read yet.', telemetryStale: 'Telemetry stale · ', limitReached: 'The source reports that this account has reached its usage limit, without saying which window.',
+    gatewayFailing: (n) => `${n} ${n === 1 ? 'check' : 'checks'} not passing`, quotaLimited: 'Account limit reached',
+    quotaCheckNote: 'A quota alert means a window is at least 90% used or the account has reached its limit. Service may still be available.',
+    loginQuotaTitle: 'Quota left on login and mirror rows', loginQuotaSource: 'Reported separately by each host’s account check, one percentage per login. The data does not say which usage window it refers to.',
+    windowQuotaTitle: 'Usage windows on this card', windowQuotaSource: 'These figures cover the account currently signed in to the codex app-server.',
+    windowAccountMatch: 'That account matches an enabled gateway login, but the data does not say which one.', windowAccountMismatch: 'That account does not match any enabled gateway login.', windowAccountUnknown: 'Whether that account is a gateway login cannot be confirmed right now.',
+    quotaCompare: 'The two sources measure different things. Their percentages cannot be combined or converted.',
     weeklyWindow: 'Weekly window', dayWindow: (n) => `${n}-day window`, hourWindow: (n) => `${n}-hour window`, minuteWindow: (n) => `${n}-minute window`,
     agentOffline: (host) => `${host} · agent offline`, agentOfflineDetail: (ago, n) => `Last report ${ago}; ${n} monitored items unknown`,
     tlsCert: (host) => `${host} · TLS certificate`, domainReg: (domain) => `${domain} · domain registration`, expiresIn: (n) => `Expires in ${n} days`,
@@ -212,7 +232,9 @@ const t = (key, ...args) => {
 const locale = () => (lang === 'en' ? 'en' : 'zh-TW');
 const number = (value) => new Intl.NumberFormat(locale()).format(Number(value || 0));
 const timeOfDay = (at) => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hour12: false });
-const dateTime = (at) => new Date(at).toLocaleString(locale());
+const dateTime = (at) => new Date(at).toLocaleString(locale(), {
+  month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
 const localTimes = (text) => String(text || '').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, (stamp) => dateTime(stamp));
 
 function applyStaticText() {
@@ -374,7 +396,7 @@ function sinceText(since, now = Date.now()) {
   if (!since) return '';
   if (since.whole) return t('sinceOver24h');
   const range = intervalLabel(since.at, since.at + BIN_MS, timeOfDay, true);
-  return t('fromBin', range, duration(now - since.at));
+  return t('fromBin', range, duration(now - since.at).replaceAll(' ', '\u00a0'));
 }
 
 function barsHtml(bars, anchor) {
@@ -403,6 +425,9 @@ function historyControl(sla, anchor, name, id) {
 function diagnostic(text) {
   if (lang === 'en' || !text) return text;
   return text
+    .replace(/^normal · /, '正常 · ')
+    .replace(/ on (\d+) cores$/, ' · $1 核心')
+    .replace(/^pid (\d+) · up (\d+) days?$/, 'PID $1 · 已執行 $2 天')
     .replace(/^running · (healthy · )?up (\d+) days?$/, (_, healthy, days) => `${healthy ? '健康 · ' : ''}已執行 ${days} 天`)
     .replace(/(\d+(?:\.\d+)?)% used\b/g, '已使用 $1%')
     .replace(/([\d.]+ [GMKT]B) free\b/g, '可用 $1')
@@ -448,10 +473,20 @@ function slaSummary(target, data) {
     return t('windowTip', pct(window.uptime), window.observedDays || 0, window.windowDays || 0);
   };
   const periods = [[t('hours24'), day], ...[7, 30, 90].map((days) => [t('days', days), windowTip(windows[`d${days}`])])];
-  return { bars: history.bars, value: long || day, label: long ? label : t('hours24'), periods, fallback: unconfirmed(preferred) };
+  return { bars: history.bars, latestFailure: data.history24h?.[target.id]?.latestFailure, value: long || day, label: long ? label : t('hours24'), periods, fallback: unconfirmed(preferred) };
 }
 
-// The status API reports half-hour buckets, not exact incident times.
+// A failed sample and the next passing check bracket recovery, not exact downtime.
+function failureSummary(sla) {
+  if (!sla.bars.includes('down')) return '';
+  const run = sla.latestFailure;
+  if (!run) return `<p class="failure-note">${esc(t('previousFailure'))}</p>`;
+  const kind = Number.isInteger(run.kind) ? `HTTP ${run.kind}` : t(run.kind || 'unknown');
+  const range = run.firstAt === run.lastAt ? dateTime(run.firstAt) : intervalLabel(run.firstAt, run.lastAt, dateTime);
+  const parts = [t('failedRun', run.count), range, `${t('cause')} · ${kind}`, run.nextPassAt && t('nextPass', dateTime(run.nextPassAt))];
+  return `<div class="failure-run"><strong>${esc(t('lastFailure'))}</strong>${parts.filter(Boolean).map((part) => `<span>${esc(part)}</span>`).join('')}</div>`;
+}
+
 function historyDetails(sla, anchor) {
   const start = anchor - 24 * HOUR;
   const format = (at) => new Date(at).toLocaleString(locale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -464,7 +499,7 @@ function historyDetails(sla, anchor) {
     intervals.push(`<li class="${state}">${intervalLabel(from, start + i * BIN_MS, format)} · ${esc(t(state === 'down' ? 'barDown' : 'barNone'))}</li>`);
   }
   const stats = sla.periods.map(([period, value]) => `<div><dt>${esc(period)}</dt><dd>${esc(value)}</dd></div>`).join('');
-  return `<strong>${esc(t('availability'))}</strong><dl>${stats}</dl><strong>${esc(t('legendNote'))}</strong>${intervals.length ? `<ul>${intervals.join('')}</ul>` : `<p>${esc(t('gaps'))}</p>`}`;
+  return `<strong>${esc(t('availability'))}</strong><dl>${stats}</dl><strong>${esc(t('legendNote'))}</strong>${intervals.length ? `<ul>${intervals.join('')}</ul>` : `<p>${esc(t('gaps'))}</p>`}${failureSummary(sla)}`;
 }
 
 function monitorRow(target, data, ctx) {
@@ -496,6 +531,31 @@ $('product-list').addEventListener('click', (event) => {
   const detail = $(button.getAttribute('aria-controls'));
   detail.hidden = !detail.hidden;
   button.setAttribute('aria-expanded', String(!detail.hidden));
+});
+
+function renderRecoveries(data, ctx) {
+  const panel = $('recoveries');
+  const recovered = data.targets.filter((target) => target.up && !target.degraded &&
+    data.history24h?.[target.id]?.bars.includes('2'));
+  panel.hidden = failed || outdated || !ctx.checked || !recovered.length;
+  if (panel.hidden) return;
+  panel.innerHTML = `<strong>${esc(t('recovered'))}</strong>` + recovered.map((target) => {
+    const bars = data.history24h[target.id].bars;
+    const start = ctx.anchor - 24 * HOUR + bars.lastIndexOf('2') * BIN_MS;
+    const day = new Date(start).toLocaleDateString(locale(), { month: 'numeric', day: 'numeric' });
+    const range = `${t('failedInterval')} · ${day} ${intervalLabel(start, start + BIN_MS)}`;
+    return `<button type="button" data-key="${esc(target.id)}"><b>${esc(target.name)}</b><span class="num">${esc(range)}</span><span>${esc(t('recoveryAction'))} ›</span></button>`;
+  }).join('');
+}
+
+$('recoveries').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const monitor = $('product-' + button.dataset.key);
+  const toggle = monitor.querySelector('.history-toggle');
+  if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+  toggle.focus({ preventScroll: true });
+  monitor.scrollIntoView({ block: 'start' });
 });
 
 function renderProducts(data, ctx) {
@@ -558,7 +618,7 @@ function renderInfrastructure(data, remote) {
     const healthy = items.filter((item) => item.up).length;
     const heading = `<div class="group-title"><span>${esc(host)}</span><b>${healthy}/${items.length}</b></div>`;
     return items.map((item, index) => {
-      const check = row(item.name, diagnostic(item.detail), item.fresh ? item.up : null, !item.fresh ? t('stale') : item.up ? t('running') : t('down'), { anchor: checkAnchor('remote', item.id), key: item.id, tag: item.kind === 'Host metric' ? t('tagHost') : null, meter: item.kind === 'Host metric' ? meterHtml(item.detail) : '' });
+      const check = row(item.name, diagnostic(item.detail), item.fresh ? item.up : null, !item.fresh ? t('stale') : item.up ? t(item.kind === 'Host metric' ? 'operational' : 'running') : t('down'), { anchor: checkAnchor('remote', item.id), key: item.id, tag: item.kind === 'Host metric' ? t('tagHost') : null, meter: item.kind === 'Host metric' ? meterHtml(item.detail) : '' });
       return index ? check : `<div class="host-start" data-key="${esc(item.id)}">${heading}${check}</div>`;
     });
   });
@@ -569,6 +629,14 @@ function renderInfrastructure(data, remote) {
 
 function expiredCertificate(cert) {
   return cert.ok ? cert.daysRemaining < 0 : /^certificate has expired$/i.test(cert.error);
+}
+
+function certificateRisk(cert, anchor) {
+  const expiry = Date.parse(cert.validTo || '');
+  // A contradictory or absent date must not turn into an invented expiry.
+  if (!Number.isFinite(expiry) || expiry > anchor) return t('tlsRisk');
+  const date = new Date(expiry).toISOString().slice(0, 10);
+  return `${t('expiredOn', date)} · ${t('tlsRisk')}`;
 }
 
 function expiryLabel(days) {
@@ -598,7 +666,7 @@ function renderCertificates(data, ctx) {
   const domains = [...(data.domains || [])].sort(byUrgency);
   renderList('cert-list', certs.map((c) => {
     const detail = c.ok ? `${c.issuer || t('certificate')} · ${t('validUntil', c.validTo || '')}` : (c.error || t('checkFailed'));
-    if (expiredCertificate(c)) return row(c.host, `${t('tlsRisk')} ${detail}`, false, t('expired'), { anchor: checkAnchor('cert', c.host) });
+    if (expiredCertificate(c)) return row(c.host, `${certificateRisk(c, ctx.anchor)} ${c.issuer || c.error || ''}`, false, t('expired'), { anchor: checkAnchor('cert', c.host) });
     return expiryRow('cert', c.host, detail, c.daysRemaining, c.ok && c.daysRemaining != null, certWarn, 90);
   }), ctx.checked ? t('noCerts') : t('notChecked'));
   renderList('domain-list', domains.map((d) => expiryRow(
@@ -643,6 +711,31 @@ function windowLabel(window) {
   if (minutes % 1_440 === 0) return t('dayWindow', minutes / 1_440);
   if (minutes % 60 === 0) return t('hourWindow', minutes / 60);
   return t('minuteWindow', minutes);
+}
+
+function windowReset(window) {
+  return window.resetsAt ? t('resets', new Date(window.resetsAt).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }), until(window.resetsAt)) : '';
+}
+
+// Matches QUOTA_WARN_PERCENT in gateway.mjs, where a quota check stops passing.
+const QUOTA_NEAR_PERCENT = 90;
+
+// Quota is a usage warning, not an outage; the wording separates close from used up.
+// `limitReached` covers the whole account, so it never marks one window as used up.
+function quotaLabel(usedPercent, limitReached = false) {
+  if (usedPercent >= 100) return t('quotaFull');
+  if (limitReached) return t('quotaLimited');
+  return usedPercent >= QUOTA_NEAR_PERCENT ? t('quotaHigh') : null;
+}
+
+// How to word a check. Pass or fail stays the server's verdict.
+function gatewayCheckStatus(check, usage) {
+  if (check.up) return { state: true, label: t('operational') };
+  const id = /^gateway:quota:(.+)$/.exec(check.id)?.[1];
+  if (!id) return { state: false, label: t('down') };
+  const window = usage?.windows?.find((item) => item.id === id);
+  const label = quotaLabel(window?.usedPercent ?? Number.parseFloat(check.detail), usage?.limitReached);
+  return { state: 'warn', label: label || t('needsReview'), quota: true, window };
 }
 
 function gatewayHostPanel(host, history) {
@@ -704,10 +797,15 @@ function renderGatewayChecks(gateway) {
   const gap = checks.length - hostChecks.length - shared.length;
   $('gateway-overview').hidden = !checks.length && !hostChecks.length;
 
+  const statusOf = (check) => gatewayCheckStatus(check, gateway.usage);
   const passing = (items) => items.filter((check) => check.up).length;
   const ratio = (items) => `${passing(items)}/${items.length}`;
   const cell = (label, value, state = '') => `<div class="${state}"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
-  const counted = (label, items) => cell(label, ratio(items), passing(items) < items.length ? 'bad' : '');
+  const tone = (items) => {
+    const states = items.map((check) => statusOf(check).state);
+    return states.includes(false) ? 'bad' : states.includes('warn') ? 'warn' : '';
+  };
+  const counted = (label, items) => cell(label, ratio(items), tone(items));
   $('gateway-breakdown').innerHTML = [
     counted(t('gatewayTotal'), checks),
     ...live.map((host) => counted(host.name, host.checks)),
@@ -737,10 +835,42 @@ function renderGatewayChecks(gateway) {
     [t('gatewayShared'), shared],
     [t('gatewayUnattributed'), unattributed],
   ];
+  renderGatewayFailures(groups, statusOf);
   $('gateway-check-list').innerHTML = groups.filter(([, items]) => items.length).map(([title, items]) =>
     `<div class="group-title"><span>${esc(title)}</span><b>${ratio(items)}</b></div>` +
-    [...items].sort((a, b) => Number(a.up) - Number(b.up)).map((check) => row(check.name, localTimes(diagnostic(check.detail)), check.up, check.up ? t('operational') : t('down'),
-      { anchor: check.id ? checkAnchor('gateway', check.id) : null, key: check.id })).join('')).join('');
+    [...items].sort((a, b) => Number(a.up) - Number(b.up)).map((check) => {
+      const { state, label } = statusOf(check);
+      return row(check.name, localTimes(diagnostic(check.detail)), state, label, { anchor: check.id ? checkAnchor('gateway', check.id) : null, key: check.id });
+    }).join('')).join('');
+}
+
+// Name what is not passing next to the counts; each entry links to its row in the full list.
+function renderGatewayFailures(groups, statusOf) {
+  const failing = groups.flatMap(([group, items]) => items.filter((check) => !check.up).map((check) => ({ check, group, ...statusOf(check) })))
+    .sort((a, b) => Number(a.state === 'warn') - Number(b.state === 'warn'));
+  $('gateway-failures').hidden = !failing.length;
+  $('gateway-failures-title').textContent = t('gatewayFailing', failing.length);
+  $('gateway-failure-list').innerHTML = failing.map(({ check, group, state, label, window }) => {
+    const detail = window ? [`${windowLabel(window)} ${t('used', window.usedPercent)}`, windowReset(window)].filter(Boolean).join(' · ') : localTimes(diagnostic(check.detail));
+    const name = check.id ? `<a href="${esc('#' + encodeURIComponent(checkAnchor('gateway', check.id)))}">${esc(check.name)}</a>` : `<strong>${esc(check.name)}</strong>`;
+    return `<li class="gateway-failure"><div>${name}<span><em>${esc(group)}</em>${esc(detail)}</span></div>${pill(toState(state), label)}</li>`;
+  }).join('');
+  const quotaNote = $('gateway-quota-note');
+  quotaNote.hidden = !failing.some((item) => item.quota);
+  quotaNote.textContent = t('quotaCheckNote');
+}
+
+// The login rows and the usage windows are separate readings. Say where each comes from
+// without implying which login the windows belong to.
+function quotaSources(gateway) {
+  const usage = gateway.usage;
+  const logins = gateway.hosts.some((host) => host.enabled && host.accounts?.list?.length);
+  const item = (title, text) => `<div><dt>${esc(title)}</dt><dd>${esc(text)}</dd></div>`;
+  const matches = usage?.fresh ? usage.accountMatches : null;
+  const match = matches === true ? 'windowAccountMatch' : matches === false ? 'windowAccountMismatch' : 'windowAccountUnknown';
+  const windows = usage?.windows?.length ? item(t('windowQuotaTitle'), `${t('windowQuotaSource')}${lang === 'en' ? ' ' : ''}${t(match)}`) : '';
+  if (!windows && !logins) return '';
+  return `<dl class="quota-sources">${windows}${logins ? item(t('loginQuotaTitle'), t('loginQuotaSource')) : ''}</dl>${windows && logins ? `<p class="gateway-note">${esc(t('quotaCompare'))}</p>` : ''}`;
 }
 
 function renderGateway(data) {
@@ -755,16 +885,18 @@ function renderGateway(data) {
   const usage = gateway.usage;
   $('gateway-plan').textContent = usage?.plan ? `ChatGPT ${usage.plan[0].toUpperCase()}${usage.plan.slice(1)} · Codex` : t('gatewayPlan');
   const windows = usage?.windows || [];
-  $('gateway-usage-total').classList.toggle('warn', Boolean(usage && (!usage.fresh || usage.limitReached)));
-  $('gateway-usage-total').textContent = windows.length ? t('used', Math.max(...windows.map((window) => window.usedPercent))) : '–';
+  const highest = windows.length ? Math.max(...windows.map((window) => window.usedPercent)) : null;
+  $('gateway-usage-total').classList.toggle('warn', Boolean(usage && (!usage.fresh || quotaLabel(highest, usage.limitReached))));
+  $('gateway-usage-total').textContent = highest == null ? '–' : t('used', highest);
   const bars = windows.map((window) => {
-    const level = !usage.fresh ? 'unknown' : window.usedPercent >= 90 ? 'danger' : window.usedPercent >= 70 ? 'warn' : '';
-    const resets = window.resetsAt ? t('resets', new Date(window.resetsAt).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }), until(window.resetsAt)) : '';
-    return `<div class="pool"><div class="pool-head"><strong>${esc(windowLabel(window))}</strong><b>${esc(t('used', window.usedPercent))}</b></div><div class="pool-track"><div class="pool-fill ${level}" style="width:${Math.min(100, window.usedPercent)}%"></div></div><div class="pool-foot"><span>${esc(t('remaining', 100 - window.usedPercent))}</span><span>${esc(resets)}</span></div></div>`;
+    // An old reading says nothing about the current level.
+    const status = usage.fresh ? quotaLabel(window.usedPercent) : null;
+    const level = !usage.fresh ? 'unknown' : window.usedPercent >= 100 ? 'danger' : window.usedPercent >= 70 ? 'warn' : '';
+    return `<div class="pool"><div class="pool-head"><strong>${esc(windowLabel(window))}</strong>${status ? pill('warn', status) : ''}<b>${esc(t('used', window.usedPercent))}</b></div><div class="pool-track"><div class="pool-fill ${level}" style="width:${Math.min(100, window.usedPercent)}%"></div></div><div class="pool-foot"><span>${esc(t('remaining', 100 - window.usedPercent))}</span><span>${esc(windowReset(window))}</span></div></div>`;
   }).join('');
   const source = usage?.checkedAt ? t('usageRead', ago(usage.checkedAt)) : t('usageNever');
   const note = `<p class="gateway-note ${usage?.fresh && !usage.limitReached ? '' : 'stale'}">${esc(usage?.fresh ? source : `${t('telemetryStale')}${source}`)}${usage?.limitReached ? ` ${esc(t('limitReached'))}` : ''}</p>`;
-  $('gateway-usage').innerHTML = `${bars || `<div class="empty">${esc(t('noUsage'))}</div>`}${note}`;
+  $('gateway-usage').innerHTML = `${bars ? `<div class="pools">${bars}</div>` : `<div class="empty">${esc(t('noUsage'))}</div>`}${note}${quotaSources(gateway)}`;
 }
 
 // ---------- attention & hero ----------
@@ -780,11 +912,19 @@ function collectIssues(data, remote, ctx) {
     ...(data.errors?.length ? [{ name: t('incomplete'), detail: t('collector'), level: 'warn', kind: 'collector', rank: RANK.warn, anchor: 'docker-panel', href: '#infrastructure' }] : []),
     ...data.services.filter((item) => !item.up).map((item) => ({ name: item.name, detail: diagnostic(item.detail), level: 'down', rank: RANK.infra, href: '#infrastructure', anchor: checkAnchor('docker', item.id), since: since(item.id) })),
     ...remoteIssues(remote, since),
-    ...(data.gateway?.checks || []).filter((check) => !check.up).map((check) => ({ name: check.name, detail: localTimes(check.detail), level: 'down', rank: RANK.infra, href: '#ai-gateway', anchor: check.id ? checkAnchor('gateway', check.id) : 'gateway-checks', since: since(check.id) })),
+    ...(data.gateway?.checks || []).filter((check) => !check.up).map((check) => {
+      const status = gatewayCheckStatus(check, data.gateway.usage);
+      return {
+        name: check.name, detail: localTimes(diagnostic(check.detail)), href: '#ai-gateway',
+        anchor: check.id ? checkAnchor('gateway', check.id) : 'gateway-checks', since: since(check.id),
+        ...(status.quota ? { level: 'warn', kind: 'quota', rank: RANK.warn, severity: status.label }
+          : { level: 'down', rank: RANK.infra }),
+      };
+    }),
     ...data.targets.filter((item) => !item.up).map((item) => ({ name: item.name, detail: item.statusCode ? `HTTP ${item.statusCode} · ${item.detail}` : item.detail, level: 'down', rank: RANK.product, href: '#products', anchor: `product-${item.id}`, since: since(item.id) })),
     ...(data.heartbeats || []).filter((job) => !job.up).map((job) => ({ name: job.name, detail: diagnostic(job.detail), level: 'down', rank: RANK.job, href: '#jobs', anchor: checkAnchor('job', job.id), since: since(job.id) })),
     ...data.targets.filter((item) => item.up && item.degraded).map((item) => ({ name: item.name, detail: diagnostic(item.degradedReason) || t('slowFallback'), level: 'warn', kind: 'slow', rank: RANK.warn, href: '#products', anchor: `product-${item.id}` })),
-    ...(data.certificates || []).filter((c) => expiredCertificate(c) || (c.ok && c.daysRemaining != null && c.daysRemaining <= certWarn)).map((c) => ({ name: t('tlsCert', c.host), detail: expiredCertificate(c) ? t('tlsRisk') : expiryLabel(c.daysRemaining), anchor: checkAnchor('cert', c.host), tlsExpired: expiredCertificate(c), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
+    ...(data.certificates || []).filter((c) => expiredCertificate(c) || (c.ok && c.daysRemaining != null && c.daysRemaining <= certWarn)).map((c) => ({ name: t('tlsCert', c.host), detail: expiredCertificate(c) ? certificateRisk(c, ctx.anchor) : expiryLabel(c.daysRemaining), anchor: checkAnchor('cert', c.host), tlsExpired: expiredCertificate(c), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
     ...(data.domains || []).filter((d) => d.ok && d.daysRemaining != null && d.daysRemaining <= domainWarn).map((d) => ({ name: t('domainReg', d.domain), detail: expiryLabel(d.daysRemaining), anchor: checkAnchor('domain', d.domain), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
     ...Object.entries(data.alertDelivery || {}).filter(([, status]) => !deliveryOk(status)).map(([id, status]) => ({ name: id === 'incident' ? t('incidentDelivery') : t('alertDelivery', id), detail: status?.lastError || (status?.configured ? t('deliveryUnverified') : t('webhookMissing')), level: 'warn', kind: 'delivery', rank: RANK.warn, anchor: checkAnchor('delivery', id), href: '#jobs' })),
   ].sort((a, b) => a.rank - b.rank);
@@ -832,14 +972,14 @@ function issueLink(issue) {
 
 function alertCard(group) {
   const section = navLinks.find((link) => link.hash === group.href)?.textContent;
-  const severity = group.unknown ? t('unknown') : group.level === 'warn' ? t('warning') : t('down');
+  const severity = group.severity || (group.unknown ? t('unknown') : group.level === 'warn' ? t('warning') : t('down'));
   const category = `${group.unknown ? t('tileRemote') : section} · ${severity}`;
   const cls = `alert ${group.unknown ? 'unknown' : group.level === 'warn' ? 'warn' : ''}`;
   const since = sinceText(group.members.length > 1 ? earliest(group.members) : group.since, receivedAt);
   const timing = since || (group.level === 'down' && !group.unknown ? t('noStart') : '');
   const sinceHtml = timing ? `<span class="since num">${esc(timing)}</span>` : '';
   if (group.members.length === 1) {
-    return `<a class="${cls}" href="${esc(issueLink(group))}">${alertIcon}<div><span class="alert-category">${esc(category)} ↓</span><strong>${esc(group.name)}</strong><span class="alert-detail">${esc(group.detail || t('needsReview'))}</span></div>${sinceHtml}</a>`;
+    return `<a class="${cls}" href="${esc(issueLink(group))}">${alertIcon}<div><span class="alert-category">${esc(category)} ›</span><strong>${esc(group.name)}</strong><span class="alert-detail">${esc(group.detail || t('needsReview'))}</span></div>${sinceHtml}</a>`;
   }
   const id = `attention-group-${encodeURIComponent(JSON.stringify([group.href, ...group.members.map((member) => member.name)]))}`;
   const names = group.members.map((member) => member.name);
@@ -859,21 +999,22 @@ function renderAttention(issues) {
   $('attention').innerHTML = collapse('attention', groups.map(alertCard), ATTENTION_LIMIT);
 }
 
-function tile(id, { up, total, slow = 0, unknown = 0, missing = false }) {
-  const down = total - up - unknown;
-  const notes = [missing && t('unknown'), down && t('failedCount', down), slow && t('healthyCount', up - slow), slow && t('slowCount', slow), unknown && t('unknownChecks', unknown)].filter(Boolean);
+function tile(id, { up, total, slow = 0, unknown = 0, missing = false, quota = 0 }) {
+  const down = total - up - unknown - quota;
+  const notes = [missing && t('unknown'), quota && t('quotaCount', quota), down && t('failedCount', down), slow && t('slowCount', slow),
+    unknown && t('unknownChecks', unknown)].filter(Boolean);
   const summary = $(`summary-${id}`);
   const label = summary.previousElementSibling;
-  const name = t(slow ? 'passed' : label.dataset.i18n);
+  const name = t(id === 'public' ? 'passed' : label.dataset.i18n);
   label.textContent = document.body.classList.contains('historical') ? `${t('previous')} · ${name}` : name;
   const meter = $(`meter-${id}`);
   const tile = meter.closest('.stat-tile');
-  summary.innerHTML = total ? `${up}<small> / ${total}</small>` : '–';
+  summary.innerHTML = total ? `${up - slow}<small> / ${total}</small>` : '–';
   tile.querySelector('.tile-note')?.remove();
   if (notes.length) summary.insertAdjacentHTML('afterend', `<span class="tile-note">${esc(notes.join(' · '))}</span>`);
-  tile.dataset.state = down ? 'bad' : unknown || missing ? 'unknown' : slow ? 'warn' : '';
+  tile.dataset.state = down ? 'bad' : unknown || missing ? 'unknown' : slow || quota ? 'warn' : '';
   // Each colour spans only its own share of checks, including unknowns.
-  const segments = [['up', up - slow], ['warn', slow], ['bad', down], ['unknown', unknown]];
+  const segments = [['up', up - slow], ['warn', slow + quota], ['bad', down], ['unknown', unknown]];
   meter.innerHTML = segments.filter(([, count]) => count > 0).map(([state, count]) =>
     `<i class="${state}" style="width:${100 * count / total}%"></i>`).join('');
 }
@@ -897,7 +1038,7 @@ function renderClock() {
     : failed ? t('offlineTitle') : checked ? t('updated', ago(at)) : lastData ? t('pendingTitle') : t('loading');
   const time = $('state-time');
   time.hidden = !checked;
-  time.textContent = checked ? `${t('checked', ago(at))} · ${timeOfDay(at)}` : '';
+  time.textContent = !checked ? '' : failed || stale ? t('snapshotAt', dateTime(at)) : `${t('checked', ago(at))} · ${timeOfDay(at)}`;
   time.title = checked ? dateTime(at) : '';
   const changed = outdated !== stale;
   outdated = stale;
@@ -915,8 +1056,9 @@ function setHero(state, title, detail) {
 
 function warnSummary(warn) {
   const count = (kind) => warn.filter((issue) => issue.kind === kind).length;
-  const other = warn.filter((issue) => !['slow', 'expiry', 'delivery'].includes(issue.kind)).length;
+  const other = warn.filter((issue) => !['slow', 'expiry', 'delivery', 'quota'].includes(issue.kind)).length;
   const parts = [
+    count('quota') && t('quotaCount', count('quota')),
     count('slow') && t('warnSlow', count('slow')),
     count('expiry') && t('warnExpiry', count('expiry')),
     count('delivery') && t('warnDelivery', count('delivery')),
@@ -949,10 +1091,15 @@ function renderGlobal(data, remote, issues, ctx) {
   } else if (data.maintenance) {
     const end = Date.parse(data.maintenance.end);
     const timing = Number.isFinite(end) ? t('ends', new Date(end).toLocaleString(locale(), {
-      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short',
     })) : '';
-    const effects = impact && `${t('currentImpact')} · ${impact}`;
-    setHero('maintenance', t('maintenanceTitle'), [effects, data.maintenance.reason && `${t('operator')} · ${data.maintenance.reason}`, t('during'), timing].filter(Boolean).join('\n'));
+    setHero('maintenance', t('maintenanceTitle'), '');
+    $('global-detail').innerHTML = [
+      timing && `<strong>${esc(timing)}</strong>`,
+      impact && `<span><b>${esc(t('currentImpact'))}</b> · ${esc(impact)}</span>`,
+      data.maintenance.reason && `<span><b>${esc(t('operator'))}</b> · ${esc(data.maintenance.reason)}</span>`,
+      `<small>${esc(t('during'))}</small>`,
+    ].filter(Boolean).join('');
   } else if (down.length && !internal.length && !unavailable) {
     setHero('warn', t('incomplete'), impact);
   } else if (down.length) {
@@ -988,7 +1135,8 @@ function renderGlobal(data, remote, issues, ctx) {
   tile('public', { up: data.targets.filter((item) => item.up).length, total: data.targets.length, slow: data.targets.filter((item) => item.up && item.degraded).length });
   tile('docker', { up: data.services.filter((item) => item.up).length, total: data.services.length, missing: Boolean(data.errors?.length) });
   tile('remote', { up: remote.filter((item) => item.up).length, total: remote.length, unknown });
-  tile('gateway', { up: gatewayChecks.filter((check) => check.up).length, total: gatewayChecks.length });
+  tile('gateway', { up: gatewayChecks.filter((check) => check.up).length, total: gatewayChecks.length,
+    quota: issues.filter((issue) => issue.kind === 'quota').length });
 }
 
 // ---------- nav ----------
@@ -1024,7 +1172,7 @@ function renderNav(issues) {
 // ---------- load ----------
 function render(data) {
   const focused = document.activeElement;
-  const parent = focused.closest('.monitor, .alert-group, .row[id], .list, .attention-list, details[id]');
+  const parent = focused.closest('#recoveries, .monitor, .alert-group, .row[id], .list, .attention-list, details[id]');
   const firstCheck = $('dashboard').hidden;
   const checkedAt = Date.parse(data.checkedAt || '');
   const checked = Number.isFinite(checkedAt) && checkedAt > 0;
@@ -1033,6 +1181,7 @@ function render(data) {
   // successful receipt time across retries, theme and language changes.
   const remote = remoteItems(data.agents, receivedAt);
   renderProducts(data, ctx);
+  renderRecoveries(data, ctx);
   renderInfrastructure(data, remote);
   renderJobs(data);
   renderCertificates(data, ctx);
@@ -1042,34 +1191,57 @@ function render(data) {
   renderGlobal(data, remote, issues, ctx);
   renderNav(issues);
   if (firstCheck && !$('dashboard').hidden) revealIncident(location.hash);
+  else if (location.hash.startsWith('#check-')) markDestination();
   markSection();
   if (!focused.isConnected && parent?.id) restoreFocus(focused, $(parent.id));
 }
 
-// Links may address rows below a list fold or inside a closed disclosure.
-// Reveal before native anchor navigation, including repeat clicks on the same link.
-function revealIncident(hash, beforeNavigation = false) {
+// Repeat the panel and group names when they would otherwise be above the viewport.
+function markDestination() {
+  document.querySelector('.destination')?.remove();
+  const row = fragmentTarget(location.hash);
+  if (!row?.matches('.row[id]')) return;
+  const panel = row.closest('.panel');
+  const section = row.closest('.section').querySelector('h2').textContent;
+  const title = panel.querySelector('.panel-head h3')?.textContent;
+  let group = row.closest('.host-start') || row.previousElementSibling;
+  while (group && !group.matches('.group-title, .host-start')) group = group.previousElementSibling;
+  const owner = group?.querySelector('span')?.textContent;
+  const context = document.createElement('div');
+  context.className = 'destination';
+  context.textContent = [section, title, owner].filter(Boolean).join(' › ');
+  row.firstElementChild.prepend(context);
+}
+
+function fragmentTarget(hash) {
   if (!hash) return;
   let fragment = hash.slice(1);
   try { fragment = decodeURIComponent(fragment); } catch { /* literal percent sign */ }
-  const target = $(fragment);
+  return $(fragment);
+}
+
+// Reveal folded rows before native anchor navigation, even on repeat clicks.
+function revealIncident(hash, beforeNavigation = false) {
+  const target = fragmentTarget(hash);
   if (!target || !$('dashboard').contains(target)) return;
   const folded = target.closest('[data-extra][hidden]');
   if (folded) setListExpanded(folded.parentElement, true);
   const details = target.closest('details');
   if (details) details.open = true;
   if (!beforeNavigation) {
+    markDestination();
     target.focus({ preventScroll: true });
     target.scrollIntoView({ behavior: 'instant' });
   }
 }
 
-$('attention').addEventListener('click', (event) => {
-  const link = event.target.closest('a');
+$('dashboard').addEventListener('click', (event) => {
+  const link = event.target.closest('#attention a, #gateway-overview a[href^="#"]');
   if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) revealIncident(link.hash, true);
 });
 window.addEventListener('hashchange', () => {
   if (location.hash.startsWith('#check-')) revealIncident(location.hash);
+  else document.querySelector('.destination')?.remove();
 });
 
 function restoreFocus(previous, container) {
@@ -1078,7 +1250,7 @@ function restoreFocus(previous, container) {
   if (previous.id === container.id) next = container;
   else if (previous.hasAttribute('data-key')) {
     next = [...container.children].find((row) => row.dataset.key === previous.dataset.key);
-    if (next) next.tabIndex = -1;
+    if (next && !next.matches('button')) next.tabIndex = -1;
   } else if (previous.matches('a')) {
     next = [...container.querySelectorAll('a')].find((link) => link.href === previous.href && link.textContent === previous.textContent);
   } else {
