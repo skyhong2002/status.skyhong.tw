@@ -341,11 +341,19 @@ function failingSince(id, history, anchor) {
   return { at: anchor - 24 * HOUR + index * BIN_MS, whole: index === 0 };
 }
 
+function intervalLabel(from, to, format = timeOfDay, showZone = false) {
+  // During a daylight-saving transition the two local times can run backwards.
+  const transition = new Date(from).getTimezoneOffset() !== new Date(to).getTimezoneOffset();
+  if (!transition && !showZone) return `${format(from)}${format === timeOfDay ? '–' : ' – '}${format(to)}`;
+  const formatter = new Intl.DateTimeFormat(locale(), { timeZoneName: 'short' });
+  const zone = (at) => formatter.formatToParts(at).find((part) => part.type === 'timeZoneName').value;
+  return `${format(from)}${transition ? ' ' + zone(from) : ''}–${format(to)} ${zone(to)}`;
+}
+
 function sinceText(since, now = Date.now()) {
   if (!since) return '';
   if (since.whole) return t('sinceOver24h');
-  const zone = new Intl.DateTimeFormat(locale(), { timeZoneName: 'short' }).formatToParts(since.at).find((part) => part.type === 'timeZoneName');
-  const range = `${timeOfDay(since.at)}–${timeOfDay(since.at + BIN_MS)} ${zone.value}`;
+  const range = intervalLabel(since.at, since.at + BIN_MS, timeOfDay, true);
   return t('fromBin', range, duration(now - since.at));
 }
 
@@ -354,7 +362,7 @@ function barsHtml(bars, anchor) {
   const label = { up: t('barUp'), down: t('barDown'), empty: t('barNone') };
   return `<span class="bars" role="img" aria-label="${esc(t('historyLabel'))}">${bars.map((status, index) => {
     const from = start + index * BIN_MS;
-    return `<i class="${status}" title="${timeOfDay(from)}–${timeOfDay(from + BIN_MS)} · ${esc(label[status])}"></i>`;
+    return `<i class="${status}" title="${intervalLabel(from, from + BIN_MS)} · ${esc(label[status])}"></i>`;
   }).join('')}</span>`;
 }
 
@@ -420,7 +428,7 @@ function historyDetails(sla, anchor) {
     const from = start + i * BIN_MS;
     while (i < sla.bars.length && sla.bars[i] === state) i++;
     if (state === 'up') continue;
-    intervals.push(`<li class="${state}">${format(from)} – ${format(start + i * BIN_MS)} · ${esc(t(state === 'down' ? 'barDown' : 'barNone'))}</li>`);
+    intervals.push(`<li class="${state}">${intervalLabel(from, start + i * BIN_MS, format)} · ${esc(t(state === 'down' ? 'barDown' : 'barNone'))}</li>`);
   }
   const stats = sla.periods.map(([period, value]) => `<div><dt>${esc(period)}</dt><dd>${esc(value)}</dd></div>`).join('');
   return `<strong>${esc(t('availability'))}</strong><dl>${stats}</dl><strong>${esc(t('legendNote'))}</strong>${intervals.length ? `<ul>${intervals.join('')}</ul>` : `<p>${esc(t('gaps'))}</p>`}`;

@@ -127,6 +127,18 @@ try {
     await page.close();
     console.log('Dashboard checks passed at', width);
   }
+  const dst = await browser.newPage({ timezoneId: 'America/New_York' });
+  await dst.route('**/*', (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/api/status') return route.fulfill({ status: 503 });
+    return route.fulfill({ path: fileURLToPath(new URL('../public/' + (pathname === '/' ? 'index.html' : pathname.slice(1)), import.meta.url)) });
+  });
+  await dst.goto('https://status.test/');
+  await dst.click('#lang-toggle');
+  const text = await dst.evaluate(() => sinceText({ at: Date.parse('2026-11-01T05:30:00Z') }));
+  assert.match(text, /01:30 EDT–01:00 EST/);
+  await dst.close();
+  console.log('Daylight saving transition passed');
 } finally {
   await browser.close();
 }
