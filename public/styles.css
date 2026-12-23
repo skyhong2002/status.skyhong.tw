@@ -246,7 +246,7 @@ a.alert:hover, .alert-group > summary:hover { background: var(--surface-2); }
 .alert-members { margin: 0; padding: 4px 18px 12px 52px; list-style: none; border-top: 1px solid var(--border); }
 .alert-members li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 13px; }
 .alert-members li + li { border-top: 1px solid var(--border); }
-.alert-members a { display: flex; align-items: center; min-height: 32px; font-weight: 600; text-underline-offset: 3px; }
+.alert-members a { flex: 1; display: flex; align-items: center; min-height: 32px; font-weight: 600; text-underline-offset: 3px; }
 .alert-members a:hover { color: var(--accent-ink); }
 .alert-members span { color: var(--text-3); font-size: 12px; }
 .alert .since { color: var(--text-2); font-size: 13px; text-align: right; }
@@ -255,14 +255,12 @@ a.alert:hover, .alert-group > summary:hover { background: var(--surface-2); }
 .alert.warn svg { stroke: var(--warn); }
 .alert.unknown { border-color: var(--border-strong); border-left-color: var(--text-3); }
 .alert.unknown svg { stroke: var(--text-3); }
-.affected-preview { display: block; margin-block: 2px; color: var(--text-2); font-size: 13px; }
-details[open] .affected-preview { display: none; }
 .historical .monitor .pill { white-space: normal; text-align: center; padding-block: 4px; border-radius: 10px; font-size: 12px; max-width: 108px; }
 .historical .monitor .pill::before { display: none; }
 .historical :is(.stat-tiles, .pill, .meter, .pool-track, .days) { filter: grayscale(1); }
 .historical :is(.bars, .legend) { filter: saturate(.65); }
 .alert-category { color: var(--text-2); font-size: 12px; font-weight: 600; }
-.alert-category + strong { display: inline; margin-left: 8px; }
+.alert .alert-category + strong { display: inline; margin-left: 8px; }
 .date { white-space: nowrap; }
 .alert strong { display: block; font-size: 14px; font-weight: 600; }
 .alert .alert-detail { display: block; color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
@@ -387,9 +385,11 @@ div.empty { padding: 22px 20px; color: var(--text-3); font-size: 13px; }
   .meter { width: 54px; }
   .alert, .alert-group > summary { grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; padding: 12px 14px; }
   .alert-group { padding: 0; }
+  .alert .alert-category + strong { display: block; margin-left: 0; }
   .alert .since { font-size: 12px; grid-column: 2; text-align: left; white-space: normal; }
   .alert-members { padding: 4px 14px 10px 46px; }
-  .alert-members li { flex-direction: column; gap: 0; }
+  .alert-members li { flex-direction: column; gap: 0; padding-block: 0; }
+  .alert-members a { min-height: 44px; }
   .site-footer { flex-direction: column; gap: 8px; }
 }
 @media (max-width: 450px) {

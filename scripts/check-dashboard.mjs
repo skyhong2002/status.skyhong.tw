@@ -95,7 +95,13 @@ try {
       { host: 'b.example', ok: true, daysRemaining: 0 },
     ] });
     assert.match(await page.textContent('#global-detail'), /expired certificate may block HTTPS/);
-    assert.deepEqual(await page.locator('#cert-list .days').allTextContents(), ['Expired', 'Under 24 h']);
+    assert.deepEqual(await page.locator('#cert-list .row-right').allTextContents(), ['Expired', 'Under 24 h']);
+    await update({ ...data, certificates: [
+      { host: 'expired.example', ok: false, error: 'certificate has expired' },
+      { host: 'timeout.example', ok: false, error: 'Timed out' },
+    ] });
+    assert.equal(await page.locator('#attention .alert').count(), 1);
+    assert.match(await page.textContent('#cert-list .row:first-child'), /may block HTTPS/);
     await update({ ...data, targets: [{ ...target, up: false, detail: 'Timeout' }], uptime: { demo: { d30: { uptime: 100 } } } });
     assert.equal(await page.textContent('.uptime strong'), '99.99%');
     await page.click('#attention a');
@@ -106,12 +112,12 @@ try {
     await page.click('#docker-list .more');
     assert.equal(await page.locator('#docker-list .row:visible').count(), 8);
     assert.deepEqual(errors, []);
-    const list = ['72% quota left', 'Quota unknown', 'Quota used up · resumes when the window resets']
+    const list = ['72% quota left', '72.5% quota left', 'Quota unknown', 'Quota used up · resumes when the window resets']
       .map((detail, i) => ({ label: 'Account ' + i, detail, up: true }));
     const host = { name: 'Node', enabled: true, reportFresh: true, accounts: { fresh: true, list }, listeners: [], aliases: [], checks: [] };
     await update({ ...data, gateway: { hosts: [host], checks: [] } });
     const gateway = await page.textContent('#gateway-hosts');
-    for (const phrase of ['剩餘 72%', '額度未知', '額度已用完']) assert.ok(gateway.includes(phrase));
+    for (const phrase of ['剩餘 72%', '剩餘 72.5%', '額度未知', '額度已用完']) assert.ok(gateway.includes(phrase));
     snapshot = { ...data, targets: [{ ...target, id: '示範 demo' }] };
     await page.goto('https://status.test/#product-' + encodeURIComponent('示範 demo'));
     await page.reload();
