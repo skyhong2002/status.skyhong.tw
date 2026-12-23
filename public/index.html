@@ -63,10 +63,12 @@
         </div>
         <div class="stat-tiles" id="summary" hidden role="group" aria-label="狀態摘要" data-i18n-aria="summary">
           <a class="stat-tile" href="#products"><span data-i18n="tilePublic">公開端點</span><strong id="summary-public">–</strong><i class="stat-meter"><b id="meter-public"></b></i></a>
-          <a class="stat-tile" href="#docker-panel"><span data-i18n="tileDocker">Docker 執行環境</span><strong id="summary-docker">–</strong><i class="stat-meter"><b id="meter-docker"></b></i></a>
-          <a class="stat-tile" href="#remote-panel"><span data-i18n="tileRemote">遠端主機</span><strong id="summary-remote">–</strong><i class="stat-meter"><b id="meter-remote"></b></i></a>
+          <a class="stat-tile" href="#docker-panel"><span data-i18n="tileDocker">Docker 服務</span><strong id="summary-docker">–</strong><i class="stat-meter"><b id="meter-docker"></b></i></a>
+          <a class="stat-tile" href="#remote-panel"><span data-i18n="tileRemote">遠端檢查</span><strong id="summary-remote">–</strong><i class="stat-meter"><b id="meter-remote"></b></i></a>
           <a class="stat-tile" href="#ai-gateway"><span data-i18n="tileGateway">AI 閘道</span><strong id="summary-gateway">–</strong><i class="stat-meter"><b id="meter-gateway"></b></i></a>
         </div>
+        <aside class="notice" id="maintenance-notice" hidden></aside>
+        <div class="ops-status" id="ops-status" hidden></div>
       </section>
 
       <div id="sync-status" role="status"></div>
@@ -100,7 +102,7 @@
             <div class="list" id="docker-list"></div>
           </article>
           <article class="panel" id="remote-panel">
-            <div class="panel-head"><div><span class="kicker" data-i18n="remoteKicker">遠端代理程式</span><h3 data-i18n="remoteTitle">主機程序</h3></div><strong class="panel-count" id="remote-total">–</strong></div>
+            <div class="panel-head"><div><span class="kicker" data-i18n="remoteKicker">遠端代理程式</span><h3 data-i18n="remoteTitle">遠端檢查</h3></div><strong class="panel-count" id="remote-total">–</strong></div>
             <div class="list" id="remote-list"></div>
           </article>
         </div>
@@ -147,7 +149,13 @@
         </div>
         <article class="panel gateway-overview" id="gateway-overview" hidden>
           <dl class="gateway-breakdown" id="gateway-breakdown"></dl>
-          <p class="gateway-note" id="gateway-breakdown-note"></p>
+          <div class="gateway-note" id="gateway-breakdown-note">
+            <span id="gateway-breakdown-text"></span>
+            <details id="gateway-gap" hidden>
+              <summary><span class="disclosure"><span data-i18n="gatewayGapShow">差額說明</span><span data-i18n="gatewayGapHide">收合說明</span></span></summary>
+              <p id="gateway-gap-note"></p>
+            </details>
+          </div>
           <div class="gateway-failures" id="gateway-failures" hidden>
             <h3 id="gateway-failures-title"></h3>
             <ul class="list" id="gateway-failure-list" aria-labelledby="gateway-failures-title"></ul>
@@ -165,7 +173,7 @@
             <div class="panel-head"><div><span class="kicker" id="gateway-plan" data-i18n="gatewayPlan">Codex 訂閱</span><h3 data-i18n="usageTitle">用量額度</h3></div><strong class="panel-count" id="gateway-usage-total">–</strong></div>
             <div class="gateway-usage" id="gateway-usage"></div>
             <details id="gateway-usage-source" hidden>
-              <summary><span class="disclosure"><span data-i18n="usageSourceShow">剩餘額度與資料來源</span><span data-i18n="usageSourceHide">收合資料來源</span></span></summary>
+              <summary><span class="disclosure"><span data-i18n="usageSourceShow">此讀數的剩餘額度與來源</span><span data-i18n="usageSourceHide">收合剩餘額度與來源</span></span></summary>
               <div id="gateway-usage-source-body"></div>
             </details>
           </article>

@@ -58,7 +58,7 @@ try {
     assert.equal(await page.locator('.latency').isVisible(), true);
     assert.equal(await page.textContent('.uptime strong'), '99.99%');
     const history = page.locator('.history-toggle');
-    assert.match(await history.innerText(), /Failures in 1 bar · 1 bar without data/);
+    assert.match(await history.innerText(), /1 affected interval · 1 interval without data/);
     assert.match(await history.innerText(), /History/);
     await page.locator('#recoveries button').press('Enter');
     assert.equal(await history.getAttribute('aria-expanded'), 'true');
@@ -68,9 +68,12 @@ try {
       kind: 502, firstAt: now - 180_000, lastAt: now - 120_000, count: 2, nextPassAt: now - 60_000,
     } } } });
     assert.match(await page.textContent('.failure-run'), /2 consecutive failed checks.*HTTP 502.*11:59/);
+    assert.ok(await page.locator('.history-detail > .failure-run:first-child').isVisible());
     await update({ ...data, targets: [{ ...target, degraded: true }] });
     assert.equal(await page.locator('#recoveries').isVisible(), false);
-    assert.equal(await page.textContent('#summary-public'), '0 / 1');
+    assert.equal(await page.textContent('#summary-public'), '1 / 1');
+    assert.match(await page.textContent('#global-detail'), /1 public endpoint available.*1 responding slowly/);
+    assert.equal(await page.locator('#meter-public .warn').count(), 1);
     assert.equal(await page.textContent('#summary-public + .tile-note'), '1 slow');
     await update(data);
     await history.press('Enter');
@@ -87,7 +90,9 @@ try {
     assert.equal(await page.textContent('#remote-total'), '1/1');
     await page.clock.setFixedTime(now);
     assert.equal(await page.textContent('#global-title'), 'Unable to refresh status');
-    assert.match(await page.textContent('#summary a:first-child'), /Last known/);
+    assert.equal(await page.getAttribute('#summary', 'aria-describedby'), 'state-time');
+    assert.equal(await page.locator('#products .snapshot-tag:visible').count(), 1);
+    assert.doesNotMatch(await page.textContent('.monitor .pill'), /Last known/);
     assert.match(await page.textContent('#state-time'), /Last successful snapshot/);
     assert.equal(await page.locator('#recoveries').isVisible(), false);
     assert.equal(await page.locator('.history-detail').isVisible(), true);
@@ -123,7 +128,11 @@ try {
     await page.evaluate(() => refresh());
     assert.ok(await offlineLink.evaluate((el) => el === document.activeElement));
     await page.clock.setFixedTime(now);
-    assert.match(await page.textContent('#global-detail'), /Remote checks 1 unknown/);
+    assert.match(await page.textContent('#ops-status'), /Remote checks 1 unknown/);
+    assert.match(await page.textContent('#ops-status'), /AI gateway 2 down/);
+    assert.doesNotMatch(await page.textContent('#global-detail'), /AI gateway/);
+    assert.equal(await page.locator('.host-alert small').filter({ hasText: 'AI gateway' }).count(), 2);
+    assert.match(await page.textContent('.host-alert'), /Start unknown/);
     assert.equal(await page.textContent('#summary-gateway'), '0 / 2');
     await update({ ...data, agents: { silent }, gateway: { hosts: [{ ...gatewayNode, agent: 'other' }], checks } });
     assert.equal(await page.locator('.host-alert a').count(), 2);
@@ -150,6 +159,9 @@ try {
       { host: 'b.example', ok: true, daysRemaining: 0 },
     ] });
     assert.match(await page.textContent('#global-detail'), /expired certificate may block HTTPS/);
+    assert.match(await page.textContent('#global-title'), /HTTPS certificate expired/);
+    assert.match(await page.textContent('#global-detail'), /passing probe does not guarantee browser access/);
+    assert.equal(await page.locator('#attention .expired').count(), 1);
     assert.match(await page.textContent('#attention'), /Expired on 2026-11-12/);
     assert.deepEqual(await page.locator('#cert-list .row-right').allTextContents(), ['Expired', 'Under 24 h']);
     await update({ ...data, certificates: [
@@ -166,7 +178,20 @@ try {
       id: '工作 ' + i, name: 'Worker ' + i, up: i !== 10, detail: i === 10 ? 'Late' : 'OK',
     }));
     Object.assign(heartbeats[10], { periodSeconds: 300, detail: 'Late · last ping 19 min ago (expected every 5 min)' });
+    await update({ ...data, heartbeats, maintenance: { reason: 'Demo <b>notice</b>' } });
+    assert.match(await page.textContent('#maintenance-notice'), /Demo <b>notice<\/b>.*unclear/);
+    assert.equal(await page.locator('#maintenance-notice b').count(), 0);
+    assert.match(await page.textContent('#ops-status'), /1 missed check-in/);
+    assert.match(await page.textContent('#attention'), /Late.*About 14 min past the scheduled check-in/);
+    assert.doesNotMatch(await page.textContent('#attention'), /Down/);
+    assert.deepEqual(await page.evaluate(() => [
+      jobTiming({ detail: 'Late · last ping 19m ago', periodSeconds: 300, graceSeconds: 120 }),
+      jobTiming({ detail: 'Late · last ping 1h 5m ago', deadlineSeconds: 3600 }),
+      jobTiming({ detail: 'Late · last ping 59s ago', deadlineSeconds: 50 }),
+      jobTiming({ detail: 'No ping received yet', periodSeconds: 60 }),
+    ]), ['About 12 min overdue', 'About 5 min overdue', '', '']);
     await update({ ...data, heartbeats });
+    assert.equal(await page.locator('#maintenance-notice').isVisible(), false);
     const late = page.locator('#jobs-list .row').nth(10);
     assert.equal(await late.isVisible(), false);
     await page.locator('#attention a').press('Enter');
@@ -174,7 +199,8 @@ try {
       if (step === 'poll') await page.evaluate(() => refresh());
       if (step === 'reload') await page.reload();
       await late.waitFor({ state: 'visible' });
-      assert.match(await late.locator('.destination').innerText(), /Heartbeat/i);
+      assert.match(await late.locator('.destination').innerText(), /Heartbeat.*11\/12/i);
+      assert.match(await late.innerText(), /About 14 min past the scheduled check-in/);
       assert.equal((await late.innerText()).match(/every 5 min/g)?.length, 1);
       assert.match(await page.textContent('#attention'), /expected every 5 min/);
       assert.ok(await late.evaluate((el) => document.activeElement === el &&
@@ -194,11 +220,30 @@ try {
     assert.equal(await page.locator('#docker-list .row:visible').count(), 8);
     assert.deepEqual(errors, []);
     const list = ['72% quota left', '72.5% quota left', 'Quota unknown', 'Quota used up · resumes when the window resets']
-      .map((detail, i) => ({ label: 'Account ' + i, detail, up: true }));
+      .map((detail, i) => ({ label: 'Account ' + i, detail, remainingPercent: [72, 72.5, null, 0][i], up: true }));
     const host = { name: 'Node', enabled: true, reportFresh: true, accounts: { fresh: true, list }, listeners: [], aliases: [], checks: [] };
     await update({ ...data, gateway: { hosts: [host], checks: [] } });
     const gateway = await page.textContent('#gateway-hosts');
     for (const phrase of ['剩餘 72%', '剩餘 72.5%', '額度未知', '額度已用完']) assert.ok(gateway.includes(phrase));
+    const logins = page.locator('.gateway-logins');
+    const loginToggle = logins.locator('summary');
+    assert.match(await loginToggle.innerText(), /72.5%/);
+    assert.match(await loginToggle.innerText(), /時間窗未標明/);
+    await loginToggle.press('Enter');
+    await page.evaluate(() => refresh());
+    assert.ok(await logins.evaluate((el) => el.open));
+    assert.ok(await loginToggle.evaluate((el) => el === document.activeElement));
+    await page.click('#lang-toggle');
+    assert.ok(await logins.evaluate((el) => el.open));
+    assert.match(await loginToggle.innerText(), /Window not stated/);
+    await page.click('#lang-toggle');
+    await loginToggle.press('Enter');
+    const rejected = { ...host, name: 'Node B', accounts: { fresh: true, list: [{ ...list[0], loginRejected: true, up: false }, list[3]] } };
+    await update({ ...data, gateway: { hosts: [rejected], checks: [] } });
+    assert.ok(await logins.evaluate((el) => el.open));
+    await loginToggle.press('Enter');
+    await page.evaluate(() => refresh());
+    assert.equal(await logins.evaluate((el) => el.open), false);
     const probe = { id: 'gateway:Node:probe', name: 'Node · listener', up: true, detail: 'OK' };
     const shared = { id: 'gateway:quota:weekly', name: 'Gateway · Weekly', up: false, detail: '93% used' };
     await update({ ...data, gateway: {
@@ -207,6 +252,7 @@ try {
       usage: { fresh: true, checkedAt: data.checkedAt, windows: [{ id: 'weekly', windowMinutes: 10080, usedPercent: 93 }] },
     } });
     assert.equal(await page.textContent('#summary-gateway'), '1 / 2');
+    assert.match(await page.textContent('#gateway-usage-total'), /每週額度.*93%/);
     assert.deepEqual(await page.locator('#gateway-breakdown dd').allTextContents(), ['1/2', '1/1', '0/1']);
     assert.match(await page.textContent('#gateway-breakdown-note'), /主機檢查 1 項 .*共享檢查 1 項 .*全部 2 項/);
     assert.match(await page.textContent('#attention'), /接近上限/);
@@ -251,7 +297,13 @@ try {
     } });
     assert.equal(await visibleChecks.count(), 2);
     assert.equal(await scope.isVisible(), false);
-    assert.match(await page.textContent('#gateway-breakdown-note'), /difference of 1/);
+    const gap = page.locator('#gateway-gap');
+    assert.ok(await gap.isVisible());
+    await gap.locator('summary').press('Enter');
+    await page.evaluate(() => refresh());
+    assert.match(await gap.innerText(), /difference of 1/);
+    await update({ ...data, gateway: { hosts: [{ ...host, checks: [{ up: true }] }], checks: [probe] } });
+    assert.equal(await gap.isVisible(), false);
     assert.deepEqual(await page.locator('#gateway-check-list .group-title span').allTextContents(), ['Host not confirmed']);
     snapshot = { ...data, targets: [{ ...target, id: '示範 demo' }] };
     await page.goto('https://status.test/#product-' + encodeURIComponent('示範 demo'));
