@@ -22,8 +22,15 @@ const STRINGS = {
     home: 'Sky Status 首頁', navLabel: '頁面區塊', themeToggle: '切換深淺色', summary: '狀態摘要',
     description: 'Sky Hong 各項產品、基礎設施與 AI 閘道的即時服務狀態。',
     navProducts: '產品', navInfra: '基礎設施', navJobs: '排程工作', navExpiry: '到期', navGateway: 'AI 閘道',
-    loading: '載入中…',
-    tilePublic: '公開端點', tileDocker: 'Docker 執行環境', tileRemote: '遠端主機', tileGateway: 'AI 閘道',
+    loading: '載入中…', checking: '正在檢查所有系統', fetching: '正在取得目前的服務狀態。',
+    skip: '跳至狀態摘要', top: '回頂端', retry: '重新整理', refreshing: '更新中…', synced: '已取得最新資料',
+    staleTitle: '狀態資料過時', cachedTitle: '無法更新狀態',
+    cached: '以下為上次取得的資料，每分鐘會自動重試。', delayed: '已超過 3 分鐘未完成檢查，下方資料可能已過時。',
+    incomplete: '部分監控資料無法取得', collector: 'Docker 狀態暫時無法取得。', missing: '暫無監控資料',
+    missingDetail: '檢查已完成，尚無可顯示的監控項目。', attentionOnly: '有項目需要留意', ends: (date) => '預計結束時間 ' + date,
+    availability: '可用率', history: '查看可用率與異常時段', gaps: '未記錄到故障或資料缺口。', fewer: '收合清單',
+    issues: '查看待處理項目', expiresToday: '今日到期', pastExpiry: (n) => '已過期 ' + n + ' 天',
+    tilePublic: '公開端點', tileDocker: 'Docker 執行環境', tileRemote: '遠端檢查', tileGateway: 'AI 閘道',
     attentionEyebrow: '待處理', attentionTitle: '需要注意',
     productsEyebrow: '外部探測', productsTitle: '產品與服務',
     legendUp: '正常', legendDown: '故障', legendNone: '無資料', legendNote: '過去 24 小時，每格 30 分鐘',
@@ -53,7 +60,7 @@ const STRINGS = {
     restOk: '其餘服務正常回應。',
     alsoWarn: (n) => `另有 ${n} 項需要留意。`,
     nDown: (n) => `${n} 個項目故障，詳見下方清單。`,
-    warnSlow: (n) => `${n} 項回應緩慢`, warnExpiry: (n) => `${n} 項即將到期`, warnDelivery: (n) => `${n} 項告警送達未確認`, warnOther: (n) => `${n} 項需要留意`,
+    warnSlow: (n) => `${n} 項回應緩慢`, warnExpiry: (n) => `${n} 項到期提醒`, warnDelivery: (n) => `${n} 項告警送達未確認`, warnOther: (n) => `${n} 項需要留意`,
     warnTail: '；服務仍可使用。', list: (items) => items.join('、'),
     // tiles & counts
     slowCount: (n) => `${n} 緩慢`, groupHealthy: (up, total) => `${up}/${total} 正常`, activeCount: (n) => `${n} 項進行中`,
@@ -100,8 +107,15 @@ const STRINGS = {
     home: 'Sky Status home', navLabel: 'Dashboard sections', themeToggle: 'Toggle colour theme', summary: 'Status summary',
     description: "Live service, infrastructure, and AI gateway status for Sky Hong's projects.",
     navProducts: 'Products', navInfra: 'Infrastructure', navJobs: 'Jobs', navExpiry: 'Expiry', navGateway: 'AI gateway',
-    loading: 'Loading…',
-    tilePublic: 'Public endpoints', tileDocker: 'Docker runtime', tileRemote: 'Remote hosts', tileGateway: 'AI gateway',
+    loading: 'Loading…', checking: 'Checking systems', fetching: 'Retrieving the latest status.',
+    skip: 'Skip to status', top: 'Back to top', retry: 'Refresh', refreshing: 'Updating…', synced: 'Status refreshed',
+    staleTitle: 'Status data out of date', cachedTitle: 'Unable to refresh status',
+    cached: 'Showing the last snapshot. Retrying every minute.', delayed: 'No checks in over 3 minutes. The results below may be outdated.',
+    incomplete: 'Some monitoring data is unavailable', collector: 'Docker status is temporarily unavailable.', missing: 'No monitoring data',
+    missingDetail: 'The check finished with no monitors to display.', attentionOnly: 'Items need attention', ends: (date) => 'Scheduled end: ' + date,
+    availability: 'Uptime', history: 'View uptime and affected intervals', gaps: 'No recorded failures or gaps.', fewer: 'Show fewer',
+    issues: 'Review active issues', expiresToday: 'Expires today', pastExpiry: (n) => 'Expired ' + n + ' d ago',
+    tilePublic: 'Public endpoints', tileDocker: 'Docker runtime', tileRemote: 'Remote checks', tileGateway: 'AI gateway',
     attentionEyebrow: 'Attention', attentionTitle: 'Needs attention',
     productsEyebrow: 'External probes', productsTitle: 'Products and services',
     legendUp: 'Up', legendDown: 'Down', legendNone: 'No data', legendNote: 'Last 24 h, 30 min per bar',
@@ -129,7 +143,7 @@ const STRINGS = {
     restOk: 'Everything else is responding normally.',
     alsoWarn: (n) => `${n} more ${n === 1 ? 'item needs' : 'items need'} attention.`,
     nDown: (n) => `${n} items are down; see the list below.`,
-    warnSlow: (n) => `${n} slow`, warnExpiry: (n) => `${n} expiring soon`, warnDelivery: (n) => `${n} alert delivery unverified`, warnOther: (n) => `${n} to review`,
+    warnSlow: (n) => `${n} slow`, warnExpiry: (n) => `${n} expiry alert${n === 1 ? '' : 's'}`, warnDelivery: (n) => `${n} alert delivery unverified`, warnOther: (n) => `${n} to review`,
     warnTail: '; services remain available.', list: (items) => items.join(', '),
     slowCount: (n) => `${n} slow`, groupHealthy: (up, total) => `${up}/${total} operational`, activeCount: (n) => `${n} active`,
     showMore: (n) => `Show ${n} more`,
@@ -205,12 +219,13 @@ const theme = {
   },
   apply(value) { document.documentElement.dataset.theme = value; },
   toggle() {
-    const next = this.resolve() === 'dark' ? 'light' : 'dark';
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     store.set(this.key, next);
     this.apply(next);
   },
 };
 theme.apply(theme.resolve());
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => theme.apply(theme.resolve()));
 $('theme-toggle').addEventListener('click', () => theme.toggle());
 
 // ---------- time helpers ----------
@@ -268,25 +283,32 @@ function remoteItems(agents) {
   })));
 }
 
-// Toggle state survives a re-render: remember which <details> and "show more" lists are open.
-const openDetails = new Set();
+// Keep disclosure state across language changes and polling.
 const expandedLists = new Set();
-document.addEventListener('toggle', (event) => {
-  if (event.target.tagName === 'DETAILS' && event.target.id) event.target.open ? openDetails.add(event.target.id) : openDetails.delete(event.target.id);
-}, true);
 document.addEventListener('click', (event) => {
   const button = event.target.closest('button.more');
   if (!button) return;
   const list = button.parentElement;
-  expandedLists.add(list.id);
-  list.querySelectorAll('.is-hidden').forEach((element) => element.classList.remove('is-hidden'));
-  button.remove();
+  const expanded = !expandedLists.has(list.id);
+  if (expanded) expandedLists.add(list.id); else expandedLists.delete(list.id);
+  const extra = list.querySelectorAll('[data-extra]');
+  for (const item of extra) item.hidden = !expanded;
+  button.setAttribute('aria-expanded', String(expanded));
+  button.textContent = expanded ? t('fewer') : t('showMore', extra.length);
+  // The button moves down the page on expansion. Start reading at the new rows.
+  if (expanded) {
+    extra[0].tabIndex = -1;
+    extra[0].focus({ preventScroll: true });
+    extra[0].scrollIntoView({ block: 'nearest' });
+  } else button.scrollIntoView({ block: 'nearest' });
 });
 
 function collapse(id, items, limit) {
-  const collapsed = !expandedLists.has(id) && items.length > limit + 1;
-  const html = items.map((item, index) => (collapsed && index >= limit ? item.replace('class="', 'class="is-hidden ') : item)).join('');
-  return html + (collapsed ? `<button class="more" type="button">${esc(t('showMore', items.length - limit))}</button>` : '');
+  if (items.length <= limit + 1) return items.join('');
+  const expanded = expandedLists.has(id);
+  const extra = items.slice(limit).map((item) => item.replace('class="', `data-extra ${expanded ? '' : 'hidden '}class="`));
+  return items.slice(0, limit).join('') + extra.join('') +
+    `<button class="more" type="button" aria-expanded="${expanded}">${esc(expanded ? t('fewer') : t('showMore', extra.length))}</button>`;
 }
 
 function renderList(id, rows, emptyText) {
@@ -320,10 +342,10 @@ function sinceText(since, now = Date.now()) {
 function barsHtml(bars, anchor) {
   const start = anchor - 24 * HOUR;
   const label = { up: t('barUp'), down: t('barDown'), empty: t('barNone') };
-  return `<div class="bars" role="img" aria-label="${esc(t('historyLabel'))}">${bars.map((status, index) => {
+  return `<span class="bars" role="img" aria-label="${esc(t('historyLabel'))}">${bars.map((status, index) => {
     const from = start + index * BIN_MS;
     return `<i class="${status}" title="${timeOfDay(from)}–${timeOfDay(from + BIN_MS)} · ${esc(label[status])}"></i>`;
-  }).join('')}</div>`;
+  }).join('')}</span>`;
 }
 
 // ---------- products ----------
@@ -341,8 +363,24 @@ function slaSummary(target, data) {
   const long = preferred?.uptime != null ? pct(preferred.uptime) : null;
   const label = preferred?.complete ? t('days', preferred.windowDays) : t('observedDays', preferred?.observedDays || 0);
   const windowTip = (window) => (window?.uptime == null ? '—' : t('windowTip', pct(window.uptime), window.observedDays || 0, window.windowDays || 0));
-  const tip = `24 h ${day} · 7 d ${windowTip(windows.d7)} · 30 d ${windowTip(windows.d30)} · 90 d ${windowTip(windows.d90)}`;
-  return { bars: history.bars, value: long || day, label: long ? label : t('hours24'), tip };
+  const periods = [[t('hours24'), day], ...[7, 30, 90].map((days) => [t('days', days), windowTip(windows[`d${days}`])])];
+  return { bars: history.bars, value: long || day, label: long ? label : t('hours24'), periods };
+}
+
+// The status API reports half-hour buckets, not exact incident times.
+function historyDetails(sla, anchor) {
+  const start = anchor - 24 * HOUR;
+  const format = (at) => new Date(at).toLocaleString(locale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const intervals = [];
+  for (let i = 0; i < sla.bars.length;) {
+    const state = sla.bars[i];
+    const from = start + i * BIN_MS;
+    while (i < sla.bars.length && sla.bars[i] === state) i++;
+    if (state === 'up') continue;
+    intervals.push(`<li class="${state}">${format(from)} – ${format(start + i * BIN_MS)} · ${esc(t(state === 'down' ? 'barDown' : 'barNone'))}</li>`);
+  }
+  const stats = sla.periods.map(([period, value]) => `<div><dt>${esc(period)}</dt><dd>${esc(value)}</dd></div>`).join('');
+  return `<strong>${esc(t('availability'))}</strong><dl>${stats}</dl><strong>${esc(t('legendNote'))}</strong>${intervals.length ? `<ul>${intervals.join('')}</ul>` : `<p>${esc(t('gaps'))}</p>`}`;
 }
 
 function monitorRow(target, data, ctx) {
@@ -355,17 +393,28 @@ function monitorRow(target, data, ctx) {
   const latency = !target.up && !target.statusCode
     ? `<strong>—</strong><span>${esc(t('noResponse'))}</span>`
     : `<strong>${number(target.latencyMs)} ms</strong><span>${esc(t('response'))}</span>`;
-  return `<article class="monitor">
+  const id = `history-${encodeURIComponent(target.id)}`;
+  return `<article class="monitor ${label.state}" id="product-${esc(target.id)}" tabindex="-1">
     <div class="monitor-name"><a href="${esc(target.url)}" rel="noopener">${esc(target.name)}</a><span title="${esc(sub)}">${esc(sub)}</span></div>
-    ${barsHtml(sla.bars, ctx.anchor)}
+    <button type="button" class="history-toggle" aria-expanded="false" aria-controls="${id}" aria-label="${esc(target.name)} · ${esc(t('history'))}">${barsHtml(sla.bars, ctx.anchor)}</button>
     <div class="metric latency">${latency}</div>
-    <div class="metric uptime" title="${esc(sla.tip)}"><strong>${esc(sla.value)}</strong><span>${esc(sla.label)}</span></div>
+    <div class="metric uptime"><strong>${esc(sla.value)}</strong><span>${esc(sla.label)} ${esc(t('availability'))}</span></div>
     ${pill(label.state, label.text)}
+    <div class="history-detail" id="${id}" hidden>${historyDetails(sla, ctx.anchor)}</div>
   </article>`;
 }
 
+$('product-list').addEventListener('click', (event) => {
+  const button = event.target.closest('.history-toggle');
+  if (!button) return;
+  const detail = $(button.getAttribute('aria-controls'));
+  detail.hidden = !detail.hidden;
+  button.setAttribute('aria-expanded', String(!detail.hidden));
+});
+
 function renderProducts(data, ctx) {
   const targets = data.targets;
+  const open = new Set([...document.querySelectorAll('.history-detail:not([hidden])')].map((detail) => detail.id));
   const groups = [...new Set(targets.map((target) => target.group || 'Other'))];
   $('product-list').innerHTML = groups.map((group) => {
     const members = targets.filter((target) => (target.group || 'Other') === group);
@@ -373,6 +422,12 @@ function renderProducts(data, ctx) {
     const title = groups.length > 1 ? `<div class="group-title"><span>${esc(group)}</span><b>${esc(t('groupHealthy', healthy, members.length))}</b></div>` : '';
     return title + members.map((target) => monitorRow(target, data, ctx)).join('');
   }).join('') || `<div class="empty">${esc(ctx.checked ? t('noTargets') : t('notChecked'))}</div>`;
+  for (const id of open) {
+    const detail = $(id);
+    if (!detail) continue;
+    detail.hidden = false;
+    detail.parentElement.querySelector('button').setAttribute('aria-expanded', 'true');
+  }
 }
 
 // ---------- generic rows ----------
@@ -391,33 +446,40 @@ function row(name, sub, up, label, options = {}) {
 
 function setCount(id, up, total, level = 'bad') {
   const element = $(id);
-  element.textContent = `${up}/${total}`;
+  element.textContent = total ? `${up}/${total}` : '–';
   element.classList.remove('bad', 'warn');
   if (up < total) element.classList.add(level);
 }
 
 function renderInfrastructure(data, remote, ctx) {
   const services = [...data.services].sort((a, b) => Number(a.up) - Number(b.up) || a.name.localeCompare(b.name));
-  renderList('docker-list', services.map((item) => row(item.name, item.detail, item.stopped ? null : item.up, item.stopped ? t('stopped') : item.up ? t('running') : t('down'), { tag: item.kind === 'Swarm service' ? t('tagSwarm') : t('tagContainer') })), ctx.checked ? t('noDocker') : t('notChecked'));
+  renderList('docker-list', services.map((item) => row(item.name, item.detail, item.stopped ? null : item.up, item.stopped ? t('stopped') : item.up ? t('running') : t('down'), { tag: item.kind === 'Swarm service' ? t('tagSwarm') : t('tagContainer') })), data.errors?.length ? t('collector') : t('noDocker'));
   const hosts = [...new Set(remote.map((item) => item.host))];
+  // Keep the host label with its first check, even at the fold.
   const rows = hosts.flatMap((host) => {
     const items = remote.filter((item) => item.host === host).sort((a, b) => Number(a.up) - Number(b.up));
     const healthy = items.filter((item) => item.up).length;
-    return [
-      `<div class="group-title"><span>${esc(host)}</span><b>${healthy}/${items.length}</b></div>`,
-      ...items.map((item) => row(item.name, item.detail, item.up, item.up ? t('running') : t('down'), { tag: item.kind === 'Host metric' ? t('tagHost') : null, meter: item.kind === 'Host metric' ? meterHtml(item.detail) : '' })),
-    ];
+    const heading = `<div class="group-title"><span>${esc(host)}</span><b>${healthy}/${items.length}</b></div>`;
+    return items.map((item, index) => {
+      const check = row(item.name, item.detail, item.fresh ? item.up : null, !item.fresh ? t('stale') : item.up ? t('running') : t('down'), { tag: item.kind === 'Host metric' ? t('tagHost') : null, meter: item.kind === 'Host metric' ? meterHtml(item.detail) : '' });
+      return index ? check : `<div class="host-start">${heading}${check}</div>`;
+    });
   });
-  renderList('remote-list', rows, ctx.checked ? t('noRemote') : t('notChecked'));
+  renderList('remote-list', rows, t('noRemote'));
   setCount('docker-total', services.filter((item) => item.up).length, services.length);
   setCount('remote-total', remote.filter((item) => item.up).length, remote.length);
+}
+
+function expiryLabel(days) {
+  if (days < 0) return t('pastExpiry', -days);
+  return days === 0 ? t('expiresToday') : t('expiresIn', days);
 }
 
 function expiryRow(name, sub, days, known, warnDays, scaleDays) {
   const danger = Math.ceil(warnDays / 3);
   const level = !known ? 'unknown' : days <= danger ? 'bad' : days <= warnDays ? 'warn' : '';
-  const meter = known ? `<i class="meter" title="${esc(t('daysRemaining', days))}"><b class="${level}" style="width:${Math.max(3, Math.min(100, (days / scaleDays) * 100))}%"></b></i>` : '';
-  return `<div class="row"><div><strong>${esc(name)}</strong><span title="${esc(sub)}">${esc(sub)}</span></div><div class="row-right">${meter}<b class="days ${level}">${known ? esc(t('days', number(days))) : esc(t('unknownDays'))}</b></div></div>`;
+  const meter = known ? `<i class="meter" title="${esc(days > 0 ? t('daysRemaining', days) : expiryLabel(days))}"><b class="${level}" style="width:${Math.max(3, Math.min(100, (days / scaleDays) * 100))}%"></b></i>` : '';
+  return `<div class="row"><div><strong>${esc(name)}</strong><span title="${esc(sub)}">${esc(sub)}</span></div><div class="row-right">${meter}<b class="days ${level}">${known ? esc(days > 0 ? t('days', number(days)) : expiryLabel(days)) : esc(t('unknownDays'))}</b></div></div>`;
 }
 
 function expiryCount(id, items, warnDays) {
@@ -500,7 +562,7 @@ function gatewayHostPanel(host, history) {
     for (const account of host.accounts?.list || []) {
       const stale = !host.reportFresh || !host.accounts.fresh;
       // A mirror of a rejected login is neutral here; the owning host's row is the one that needs action.
-      const state = stale || (account.up && account.loginRejected) ? null : account.up;
+      const state = stale || (account.up && account.loginRejected) ? null : account.up && account.remainingPercent === 0 ? 'warn' : account.up;
       const badge = stale ? t('stale') : account.loginRejected ? t('relogin') : !account.up ? t('expired') : account.remainingPercent === 0 ? t('usedUp') : t('valid');
       rows.push(row(account.label, account.detail, state, badge, { tag: account.mirror === 'peer' ? t('tagMirror') : t('tagLogin') }));
     }
@@ -535,14 +597,15 @@ function renderGateway(data) {
   const usage = gateway.usage;
   $('gateway-plan').textContent = usage?.plan ? `ChatGPT ${usage.plan[0].toUpperCase()}${usage.plan.slice(1)} · Codex` : t('gatewayPlan');
   const windows = usage?.windows || [];
+  $('gateway-usage-total').classList.toggle('warn', Boolean(usage && (!usage.fresh || usage.limitReached)));
   $('gateway-usage-total').textContent = windows.length ? t('used', Math.max(...windows.map((window) => window.usedPercent))) : '–';
   const bars = windows.map((window) => {
-    const level = window.usedPercent >= 90 ? 'danger' : window.usedPercent >= 70 ? 'warn' : '';
+    const level = !usage.fresh ? 'unknown' : window.usedPercent >= 90 ? 'danger' : window.usedPercent >= 70 ? 'warn' : '';
     const resets = window.resetsAt ? t('resets', new Date(window.resetsAt).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }), until(window.resetsAt)) : '';
     return `<div class="pool"><div class="pool-head"><strong>${esc(windowLabel(window))}</strong><b>${esc(t('used', window.usedPercent))}</b></div><div class="pool-track"><div class="pool-fill ${level}" style="width:${Math.min(100, window.usedPercent)}%"></div></div><div class="pool-foot"><span>${esc(t('remaining', 100 - window.usedPercent))}</span><span>${esc(resets)}</span></div></div>`;
   }).join('');
   const source = usage?.checkedAt ? t('usageRead', ago(usage.checkedAt)) : t('usageNever');
-  const note = `<p class="gateway-note ${usage?.fresh ? '' : 'stale'}">${esc(usage?.fresh ? source : `${t('telemetryStale')}${source}`)}${usage?.limitReached ? ` ${esc(t('limitReached'))}` : ''}</p>`;
+  const note = `<p class="gateway-note ${usage?.fresh && !usage.limitReached ? '' : 'stale'}">${esc(usage?.fresh ? source : `${t('telemetryStale')}${source}`)}${usage?.limitReached ? ` ${esc(t('limitReached'))}` : ''}</p>`;
   $('gateway-usage').innerHTML = `${bars || `<div class="empty">${esc(t('noUsage'))}</div>`}${note}`;
 }
 
@@ -556,14 +619,15 @@ function collectIssues(data, remote, ctx) {
   const domainWarn = data.thresholds?.domainWarnDays ?? 30;
   const since = (id) => failingSince(id, data.history24h, ctx.anchor);
   return [
+    ...(data.errors?.length ? [{ name: t('incomplete'), detail: t('collector'), level: 'warn', kind: 'collector', rank: RANK.warn, href: '#infrastructure' }] : []),
     ...data.services.filter((item) => !item.up).map((item) => ({ name: item.name, detail: item.detail, level: 'down', rank: RANK.infra, href: '#infrastructure', since: since(item.id) })),
     ...remoteIssues(remote, since),
     ...(data.gateway?.checks || []).filter((check) => !check.up).map((check) => ({ name: check.name, detail: localTimes(check.detail), level: 'down', rank: RANK.infra, href: '#ai-gateway', since: since(check.id) })),
-    ...data.targets.filter((item) => !item.up).map((item) => ({ name: item.name, detail: item.statusCode ? `HTTP ${item.statusCode} · ${item.detail}` : item.detail, level: 'down', rank: RANK.product, href: '#products', since: since(item.id) })),
+    ...data.targets.filter((item) => !item.up).map((item) => ({ name: item.name, detail: item.statusCode ? `HTTP ${item.statusCode} · ${item.detail}` : item.detail, level: 'down', rank: RANK.product, href: '#products', target: item.id, since: since(item.id) })),
     ...(data.heartbeats || []).filter((job) => !job.up).map((job) => ({ name: job.name, detail: job.detail, level: 'down', rank: RANK.job, href: '#jobs', since: since(job.id) })),
-    ...data.targets.filter((item) => item.up && item.degraded).map((item) => ({ name: item.name, detail: item.degradedReason || t('slowFallback'), level: 'warn', kind: 'slow', rank: RANK.warn, href: '#products' })),
-    ...(data.certificates || []).filter((c) => c.ok && c.daysRemaining != null && c.daysRemaining <= certWarn).map((c) => ({ name: t('tlsCert', c.host), detail: t('expiresIn', c.daysRemaining), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
-    ...(data.domains || []).filter((d) => d.ok && d.daysRemaining != null && d.daysRemaining <= domainWarn).map((d) => ({ name: t('domainReg', d.domain), detail: t('expiresIn', d.daysRemaining), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
+    ...data.targets.filter((item) => item.up && item.degraded).map((item) => ({ name: item.name, detail: item.degradedReason || t('slowFallback'), level: 'warn', kind: 'slow', rank: RANK.warn, href: '#products', target: item.id })),
+    ...(data.certificates || []).filter((c) => c.ok && c.daysRemaining != null && c.daysRemaining <= certWarn).map((c) => ({ name: t('tlsCert', c.host), detail: expiryLabel(c.daysRemaining), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
+    ...(data.domains || []).filter((d) => d.ok && d.daysRemaining != null && d.daysRemaining <= domainWarn).map((d) => ({ name: t('domainReg', d.domain), detail: expiryLabel(d.daysRemaining), level: 'warn', kind: 'expiry', rank: RANK.warn, href: '#certificates' })),
     ...Object.entries(data.alertDelivery || {}).filter(([, status]) => !deliveryOk(status)).map(([id, status]) => ({ name: id === 'incident' ? t('incidentDelivery') : t('alertDelivery', id), detail: status?.lastError || (status?.configured ? t('deliveryUnverified') : t('webhookMissing')), level: 'warn', kind: 'delivery', rank: RANK.warn, href: '#jobs' })),
   ].sort((a, b) => a.rank - b.rank);
 }
@@ -604,20 +668,24 @@ function earliest(members) {
   return known.reduce((first, since) => (since.whole || since.at < first.at ? since : first));
 }
 
-function alertCard(group, index) {
+function issueLink(issue) {
+  return issue.target ? '#product-' + encodeURIComponent(issue.target) : issue.href;
+}
+
+function alertCard(group) {
   const cls = `alert ${group.level === 'warn' ? 'warn' : ''}`;
   const since = sinceText(group.members.length > 1 ? earliest(group.members) : group.since);
   const sinceHtml = since ? `<span class="since num">${esc(since)}</span>` : '';
   if (group.members.length === 1) {
-    return `<a class="${cls}" href="${esc(group.href || '#')}">${alertIcon}<div><strong>${esc(group.name)}</strong><span class="alert-detail">${esc(group.detail || t('needsReview'))}</span></div>${sinceHtml}</a>`;
+    return `<a class="${cls}" href="${esc(issueLink(group))}">${alertIcon}<div><strong>${esc(group.name)}</strong><span class="alert-detail">${esc(group.detail || t('needsReview'))}</span></div>${sinceHtml}</a>`;
   }
-  const id = `attention-group-${index}`;
+  const id = `attention-group-${encodeURIComponent(JSON.stringify([group.rank, ...group.members.map((member) => member.name)]))}`;
   const names = group.members.map((member) => member.name);
   const members = group.members.map((member) => {
     const memberSince = sinceText(member.since);
-    return `<li><a href="${esc(member.href || '#')}">${esc(member.name)}</a>${memberSince ? `<span class="num">${esc(memberSince)}</span>` : ''}</li>`;
+    return `<li><a href="${esc(issueLink(member))}">${esc(member.name)}</a>${memberSince ? `<span class="num">${esc(memberSince)}</span>` : ''}</li>`;
   }).join('');
-  return `<details class="${cls} alert-group" id="${id}"${openDetails.has(id) ? ' open' : ''}><summary>${alertIcon}<div><strong>${esc(t('groupNames', names, names.length))}</strong><span class="alert-detail">${esc(group.detail)}</span></div>${sinceHtml}</summary><ul class="alert-members">${members}</ul></details>`;
+  return `<details class="${cls} alert-group" id="${id}"${$(id)?.open ? ' open' : ''}><summary>${alertIcon}<div><strong>${esc(t('groupNames', names, names.length))}</strong><span class="alert-detail">${esc(group.detail)}</span></div>${sinceHtml}</summary><ul class="alert-members">${members}</ul></details>`;
 }
 
 function renderAttention(issues) {
@@ -631,36 +699,41 @@ function tile(id, { up, total, slow = 0 }) {
   const slowNote = slow ? ` · ${esc(t('slowCount', slow))}` : '';
   $(`summary-${id}`).innerHTML = total ? `${up}<small> / ${total}${slowNote}</small>` : '–';
   const meter = $(`meter-${id}`);
-  meter.style.width = `${total ? Math.max(2, (up / total) * 100) : 0}%`;
+  meter.style.width = `${total ? (up / total) * 100 : 0}%`;
   // Coloured by the worst member, not by the ratio: one product down is red.
   meter.className = up < total ? 'bad' : slow ? 'warn' : '';
+  meter.closest('.stat-tile').dataset.state = meter.className;
 }
 
-let lastCheckedAt = null;
 let lastData = null;
+let failed = false;
+let outdated = false;
 
 function renderClock() {
+  const at = lastData?.checkedAt;
+  const checked = Date.parse(at) > 0;
+  const stale = checked && Date.now() - Date.parse(at) > 3 * POLL_MS;
   const dot = $('last-check').querySelector('.live-dot');
   const label = $('last-check').lastElementChild;
   label.removeAttribute('data-i18n');
-  if (!lastCheckedAt) {
-    dot.classList.add('pending');
-    label.textContent = lastData ? t('pendingTitle') : t('loading');
-    return;
-  }
-  dot.classList.remove('pending');
-  dot.classList.toggle('stale', Date.now() - Date.parse(lastCheckedAt) > 3 * 60_000);
-  label.textContent = t('updated', ago(lastCheckedAt));
+  dot.classList.toggle('pending', !checked);
+  dot.classList.toggle('offline', failed);
+  dot.classList.toggle('stale', stale);
+  label.textContent = failed ? t('cachedTitle') : stale ? t('staleTitle') : checked ? t('updated', ago(at)) : lastData ? t('pendingTitle') : t('loading');
   const time = $('state-time');
-  time.textContent = t('checked', ago(lastCheckedAt));
-  time.title = dateTime(lastCheckedAt);
+  time.hidden = !checked;
+  time.textContent = checked ? `${t('checked', ago(at))} · ${timeOfDay(at)}` : '';
+  time.title = checked ? dateTime(at) : '';
+  const changed = outdated !== stale;
+  outdated = stale;
+  return changed;
 }
 
 function setHero(state, title, detail) {
   const hero = $('global-state');
   hero.classList.remove('down', 'warn', 'maintenance', 'offline', 'pending');
   if (state) hero.classList.add(state);
-  $('global-title').textContent = title;
+  if ($('global-title').textContent !== title) $('global-title').textContent = title;
   $('global-detail').textContent = detail;
   document.title = `${title} · Sky Status`;
 }
@@ -680,23 +753,37 @@ function warnSummary(warn) {
 function renderGlobal(data, remote, issues, ctx) {
   const down = issues.filter((issue) => issue.level === 'down');
   const warn = issues.filter((issue) => issue.level === 'warn');
-  if (!ctx.checked) {
+  const hasChecks = data.targets.length || data.services.length || remote.length || data.heartbeats?.length ||
+    data.gateway?.checks?.length || data.certificates?.length || data.domains?.length || Object.keys(data.alertDelivery || {}).length;
+  if (failed || outdated) {
+    setHero('offline', t(failed ? 'cachedTitle' : 'staleTitle'), t(failed ? 'cached' : 'delayed'));
+  } else if (!ctx.checked) {
     setHero('pending', t('pendingTitle'), t('pendingDetail'));
   } else if (data.maintenance) {
-    setHero('maintenance', t('maintenanceTitle'), data.maintenance.reason || t('maintenanceDetail'));
+    const end = Date.parse(data.maintenance.end);
+    const timing = Number.isFinite(end) ? ` · ${t('ends', dateTime(end))}` : '';
+    setHero('maintenance', t('maintenanceTitle'), (data.maintenance.reason || t('maintenanceDetail')) + timing);
   } else if (down.filter((issue) => issue.rank === RANK.product).length >= 3) {
     // Major: several public products are unreachable, not one product plus its own container.
     setHero('down', t('majorTitle'), `${t('nDown', down.length)}${warn.length ? ` ${t('alsoWarn', warn.length)}` : ''}`);
   } else if (down.length) {
     setHero('down', t('partialTitle'), `${t('namesDown', down.map((issue) => issue.name))}${lang === 'en' ? '. ' : '；'}${warn.length ? t('alsoWarn', warn.length) : t('restOk')}`);
+  } else if (data.errors?.length) {
+    setHero('warn', t('incomplete'), t('collector'));
   } else if (warn.length) {
-    setHero('warn', t('warnTitle'), warnSummary(warn));
+    setHero('warn', t(warn.some((issue) => issue.kind === 'slow') ? 'warnTitle' : 'attentionOnly'), warnSummary(warn));
+  } else if (!hasChecks) {
+    setHero('pending', t('missing'), t('missingDetail'));
   } else {
     setHero('', t('okTitle'), t('okDetail'));
   }
-  $('state-time').hidden = !ctx.checked;
-  lastCheckedAt = ctx.checked ? data.checkedAt : null;
-  renderClock();
+  $('summary').hidden = !ctx.checked || !hasChecks;
+  $('last-check').classList.toggle('disconnected', failed || outdated);
+  $('last-check').hidden = !ctx.checked && !failed;
+  $('summary-gateway').closest('a').hidden = !data.gateway;
+  $('dashboard').hidden = !ctx.checked;
+  document.querySelector('.site-nav').hidden = !ctx.checked;
+  $('review-issues').hidden = !issues.length || !ctx.checked;
   const gatewayChecks = data.gateway?.checks || [];
   tile('public', { up: data.targets.filter((item) => item.up).length, total: data.targets.length, slow: data.targets.filter((item) => item.up && item.degraded).length });
   tile('docker', { up: data.services.filter((item) => item.up).length, total: data.services.length });
@@ -706,13 +793,21 @@ function renderGlobal(data, remote, issues, ctx) {
 
 // ---------- nav ----------
 const navLinks = [...document.querySelectorAll('.site-nav a')];
-const observer = new IntersectionObserver((entries) => {
-  for (const entry of entries) {
-    if (!entry.isIntersecting) continue;
-    navLinks.forEach((link) => link.classList.toggle('active', link.getAttribute('href') === `#${entry.target.id}`));
+function markSection() {
+  const edge = document.querySelector('.site-header').getBoundingClientRect().bottom + 36;
+  let active;
+  for (const link of navLinks) {
+    if (!link.hidden && $(link.hash.slice(1)).getBoundingClientRect().top <= edge) active = link;
   }
-}, { rootMargin: '-30% 0px -60% 0px' });
-navLinks.forEach((link) => { const section = document.querySelector(link.getAttribute('href')); if (section) observer.observe(section); });
+  if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2) active = navLinks.findLast((link) => !link.hidden);
+  for (const link of navLinks) {
+    link.classList.toggle('active', link === active);
+    if (link === active) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('scroll', markSection, { passive: true });
+window.addEventListener('resize', markSection);
 
 // Hide links to sections that are not rendered, and mark each with its worst open issue.
 function renderNav(issues) {
@@ -722,11 +817,15 @@ function renderNav(issues) {
     const related = issues.filter((issue) => issue.href === href);
     const state = related.some((issue) => issue.level === 'down') ? 'down' : related.length ? 'warn' : '';
     if (state) link.dataset.state = state; else delete link.dataset.state;
+    link.setAttribute('aria-label', link.textContent + (state ? ` · ${t('activeCount', related.length)}` : ''));
   }
 }
 
 // ---------- load ----------
 function render(data) {
+  const focused = document.activeElement;
+  const parent = focused.closest('.monitor, .alert-group, .list, .attention-list');
+  const firstCheck = $('dashboard').hidden;
   const checkedAt = Date.parse(data.checkedAt || '');
   const ctx = { checked: Number.isFinite(checkedAt) && checkedAt > 0, anchor: Number.isFinite(checkedAt) && checkedAt > 0 ? checkedAt : Date.now() };
   const remote = remoteItems(data.agents);
@@ -739,26 +838,47 @@ function render(data) {
   renderAttention(issues);
   renderGlobal(data, remote, issues, ctx);
   renderNav(issues);
+  if (firstCheck && !$('dashboard').hidden && location.hash) {
+    const target = $(location.hash.slice(1));
+    if (target && $('dashboard').contains(target)) target.scrollIntoView({ behavior: 'instant' });
+  }
+  markSection();
+  if (!focused.isConnected && parent?.id) {
+    const selector = focused.matches('button.more') ? '.more' : focused.tagName;
+    const replacement = focused === parent ? $(parent.id) : focused.matches('a')
+      ? [...($(parent.id)?.querySelectorAll('a') || [])].find((link) => link.href === focused.href && link.textContent === focused.textContent)
+      : $(parent.id)?.querySelector(selector);
+    replacement?.focus({ preventScroll: true });
+  }
+}
+
+function showStatus() {
+  $('refresh').hidden = false;
+  $('last-check').hidden = false;
+  renderClock();
+  if (lastData) render(lastData);
+  else if (failed) setHero('offline', t('offlineTitle'), t('offlineDetail'));
 }
 
 async function load() {
-  const response = await fetch('/api/status', { cache: 'no-store' });
-  if (!response.ok) throw new Error(`Status API returned ${response.status}`);
-  lastData = await response.json();
-  render(lastData);
-  $('last-check').querySelector('.live-dot').classList.remove('offline');
-}
-
-function offline() {
-  if (!lastData) setHero('offline', t('offlineTitle'), t('offlineDetail'));
-  $('last-check').querySelector('.live-dot').classList.add('offline');
+  try {
+    const response = await fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) throw new Error('Status unavailable');
+    const data = await response.json();
+    if (!Array.isArray(data?.targets) || !Array.isArray(data.services)) throw new Error('Invalid snapshot');
+    lastData = data;
+    failed = false;
+  } catch {
+    failed = true;
+  }
+  showStatus();
 }
 
 $('lang-toggle').addEventListener('click', () => {
   lang = lang === 'en' ? ZH : 'en';
   store.set(LANG_KEY, lang);
   applyStaticText();
-  if (lastData) render(lastData); else if ($('global-state').classList.contains('offline')) offline();
+  if (lastData || failed) showStatus();
 });
 applyStaticText();
 
@@ -767,7 +887,7 @@ applyStaticText();
 let pollTimer = null;
 let inflight = null;
 function refresh() {
-  inflight ||= load().catch(offline).finally(() => { inflight = null; });
+  inflight ||= load().finally(() => { inflight = null; });
   return inflight;
 }
 function stopPolling() {
@@ -783,5 +903,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) stopPolling();
   else refresh().then(schedule);
 });
+$('refresh').addEventListener('click', async () => {
+  if ($('refresh').getAttribute('aria-disabled') === 'true') return;
+  stopPolling();
+  $('refresh').setAttribute('aria-disabled', 'true');
+  $('refresh').lastElementChild.textContent = t('refreshing');
+  await refresh();
+  $('refresh').removeAttribute('aria-disabled');
+  $('refresh').lastElementChild.textContent = t('retry');
+  $('sync-status').textContent = t(failed ? 'cachedTitle' : outdated ? 'staleTitle' : 'synced');
+  schedule();
+});
 refresh().then(schedule);
-setInterval(() => { if (!document.hidden) renderClock(); }, 15_000);
+setInterval(() => { if (!document.hidden && renderClock() && lastData) render(lastData); }, 15_000);

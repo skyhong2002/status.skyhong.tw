@@ -14,13 +14,14 @@
     <script src="/app.js" defer></script>
   </head>
   <body>
+    <a class="skip" href="#global-state" data-i18n="skip">跳至狀態摘要</a>
     <header class="site-header">
       <div class="shell header-inner">
         <a class="brand" href="/" aria-label="Sky Status 首頁" data-i18n-aria="home">
           <img src="/status-mark.svg" alt="" width="32" height="32">
           <span><strong>Sky Status</strong><small>status.skyhong.tw</small></span>
         </a>
-        <nav class="site-nav" aria-label="頁面區塊" data-i18n-aria="navLabel">
+        <nav class="site-nav" hidden aria-label="頁面區塊" data-i18n-aria="navLabel">
           <a href="#products" data-i18n="navProducts">產品</a>
           <a href="#infrastructure" data-i18n="navInfra">基礎設施</a>
           <a href="#jobs" data-i18n="navJobs">排程工作</a>
@@ -39,23 +40,36 @@
     </header>
 
     <main class="shell">
-      <section class="hero pending" id="global-state" aria-live="polite">
+      <section class="hero pending" id="global-state" tabindex="-1">
         <div class="hero-main">
-          <span class="hero-indicator" aria-hidden="true"></span>
+          <svg class="hero-indicator" viewBox="0 0 24 24" aria-hidden="true">
+            <path class="check" d="m5 12 5 5 9-10"/>
+            <path class="exclaim" d="M12 5v9m0 4v.3"/>
+            <path class="clock" d="M12 5v7l4 2"/>
+          </svg>
           <div class="hero-copy">
-            <h1 id="global-title">正在檢查所有系統</h1>
-            <p id="global-detail">正在取得目前的服務狀態。</p>
-            <span class="hero-time" id="state-time"></span>
+            <h1 id="global-title" aria-live="polite" data-i18n="checking">正在檢查所有系統</h1>
+            <p id="global-detail" data-i18n="fetching">正在取得目前的服務狀態。</p>
+            <div class="hero-actions">
+              <span class="hero-time" id="state-time"></span>
+              <a id="review-issues" href="#attention-section" hidden data-i18n="issues">查看待處理項目</a>
+              <button type="button" id="refresh" hidden>
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6m2-12v6h-6"/></svg>
+                <span data-i18n="retry">重新整理</span>
+              </button>
+            </div>
           </div>
         </div>
-        <div class="stat-tiles" id="summary" aria-label="狀態摘要" data-i18n-aria="summary">
+        <div class="stat-tiles" id="summary" hidden role="group" aria-label="狀態摘要" data-i18n-aria="summary">
           <a class="stat-tile" href="#products"><span data-i18n="tilePublic">公開端點</span><strong id="summary-public">–</strong><i class="stat-meter"><b id="meter-public"></b></i></a>
-          <a class="stat-tile" href="#infrastructure"><span data-i18n="tileDocker">Docker 執行環境</span><strong id="summary-docker">–</strong><i class="stat-meter"><b id="meter-docker"></b></i></a>
-          <a class="stat-tile" href="#infrastructure"><span data-i18n="tileRemote">遠端主機</span><strong id="summary-remote">–</strong><i class="stat-meter"><b id="meter-remote"></b></i></a>
+          <a class="stat-tile" href="#docker-panel"><span data-i18n="tileDocker">Docker 執行環境</span><strong id="summary-docker">–</strong><i class="stat-meter"><b id="meter-docker"></b></i></a>
+          <a class="stat-tile" href="#remote-panel"><span data-i18n="tileRemote">遠端主機</span><strong id="summary-remote">–</strong><i class="stat-meter"><b id="meter-remote"></b></i></a>
           <a class="stat-tile" href="#ai-gateway"><span data-i18n="tileGateway">AI 閘道</span><strong id="summary-gateway">–</strong><i class="stat-meter"><b id="meter-gateway"></b></i></a>
         </div>
       </section>
 
+      <div id="sync-status" role="status"></div>
+      <div id="dashboard" hidden>
       <section class="section" id="attention-section" hidden>
         <div class="section-heading">
           <div><span class="eyebrow" data-i18n="attentionEyebrow">待處理</span><h2 data-i18n="attentionTitle">需要注意</h2></div>
@@ -67,7 +81,7 @@
       <section class="section" id="products">
         <div class="section-heading">
           <div><span class="eyebrow" data-i18n="productsEyebrow">外部探測</span><h2 data-i18n="productsTitle">產品與服務</h2></div>
-          <div class="legend" aria-hidden="true"><span><i class="swatch up"></i><span data-i18n="legendUp">正常</span></span><span><i class="swatch down"></i><span data-i18n="legendDown">故障</span></span><span><i class="swatch none"></i><span data-i18n="legendNone">無資料</span></span><span class="legend-note" data-i18n="legendNote">過去 24 小時，每格 30 分鐘</span></div>
+          <div class="legend"><span><i class="swatch up"></i><span data-i18n="legendUp">正常</span></span><span><i class="swatch down"></i><span data-i18n="legendDown">故障</span></span><span><i class="swatch none"></i><span data-i18n="legendNone">無資料</span></span><span class="legend-note" data-i18n="legendNote">過去 24 小時，每格 30 分鐘</span></div>
         </div>
         <div class="card" id="product-list"></div>
       </section>
@@ -78,11 +92,11 @@
           <span class="section-meta" data-i18n="infraMeta">唯讀代理程式 · 每分鐘更新</span>
         </div>
         <div class="panel-grid">
-          <article class="panel">
+          <article class="panel" id="docker-panel">
             <div class="panel-head"><div><span class="kicker">skyhong.tw</span><h3 data-i18n="dockerTitle">Docker 服務</h3></div><strong class="panel-count" id="docker-total">–</strong></div>
             <div class="list" id="docker-list"></div>
           </article>
-          <article class="panel">
+          <article class="panel" id="remote-panel">
             <div class="panel-head"><div><span class="kicker" data-i18n="remoteKicker">遠端代理程式</span><h3 data-i18n="remoteTitle">主機程序</h3></div><strong class="panel-count" id="remote-total">–</strong></div>
             <div class="list" id="remote-list"></div>
           </article>
@@ -136,11 +150,12 @@
           </article>
         </div>
       </section>
+      </div>
     </main>
 
     <footer class="shell site-footer">
       <span data-i18n="footer">每分鐘檢查一次 · 閘道用量每 5 分鐘讀取一次。</span>
-      <span class="footer-links"><a href="/feed.xml">RSS</a><a href="/metrics" data-i18n="metrics">指標</a><a href="/badge.svg" data-i18n="badge">徽章</a><a href="https://github.com/skyhong2002/status.skyhong.tw" data-i18n="source">原始碼</a></span>
+      <span class="footer-links"><a href="#global-state" data-i18n="top">回頂端</a><a href="/feed.xml">RSS</a><a href="/metrics" data-i18n="metrics">指標</a><a href="/badge.svg" data-i18n="badge">徽章</a><a href="https://github.com/skyhong2002/status.skyhong.tw" data-i18n="source">原始碼</a></span>
     </footer>
   </body>
 </html>
