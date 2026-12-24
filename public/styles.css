@@ -331,7 +331,7 @@ a.alert:hover, .alert-group > summary:hover { background: var(--surface-2); }
   text-decoration: none;
 }
 .incident-link:focus-visible { outline-offset: -3px; }
-.incident-link strong { grid-area: name; }
+.incident-link strong { grid-area: name; word-break: keep-all; text-wrap: pretty; }
 .incident-link small { display: inline-block; margin-right: 8px; color: var(--text-2); font-size: 12px; font-weight: 550; }
 .incident-link em { grid-area: severity; text-align: right; color: var(--bad-ink); font-style: normal; font-size: 13px; font-weight: 600; }
 .incident-link em.unknown { color: var(--text-2); }
@@ -574,7 +574,7 @@ div.empty { padding: 22px 20px; color: var(--text-3); font-size: 13px; }
   .row-right { flex-direction: column-reverse; align-items: end; gap: 5px; }
   .row { gap: 10px; padding-block: 13px; }
   .row > div:first-child > span { line-height: 1.6; }
-  #jobs-list .destination { text-wrap: balance; }
+  #jobs-list .destination, #jobs-list .row > div:first-child > span { text-wrap: balance; }
   .meter { width: 54px; }
   .incident-link, .alert-group > .incident-link {
     grid-template-columns: minmax(0, 1fr) fit-content(46%);

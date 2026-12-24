@@ -142,7 +142,7 @@ const STRINGS = {
     weeklyWindow: '每週額度', dayWindow: (n) => `${n} 天額度`, hourWindow: (n) => `${n} 小時額度`, minuteWindow: (n) => `${n} 分鐘額度`,
     // attention
     agentOffline: (host) => `${host} · 代理程式離線`, agentOfflineDetail: (ago, n) => `${ago}起無回報；${n} 個監控項目狀態不明`,
-    tlsCert: (host) => `${host} · TLS 憑證`, domainReg: (domain) => `${domain} · 網域註冊`, expiresIn: (n) => `${n} 天後到期`,
+    tlsCert: (host) => `${host}（TLS 憑證）`, domainReg: (domain) => `${domain}（網域註冊）`, expiresIn: (n) => `${n} 天後到期`,
     incidentDelivery: '事件告警送達', alertDelivery: (id) => `${id} 告警送達`, deliveryUnverified: '尚未確認送達',
     slowFallback: '回應緩慢', needsReview: '需要檢查',
   },
@@ -261,7 +261,7 @@ const STRINGS = {
     quotaCompare: 'Usage windows and login readings come from different sources, so their percentages cannot be combined or converted.',
     weeklyWindow: 'Weekly window', dayWindow: (n) => `${n}-day window`, hourWindow: (n) => `${n}-hour window`, minuteWindow: (n) => `${n}-minute window`,
     agentOffline: (host) => `${host} · agent offline`, agentOfflineDetail: (ago, n) => `Last report ${ago}; ${n} monitored items unknown`,
-    tlsCert: (host) => `${host} · TLS certificate`, domainReg: (domain) => `${domain} · domain registration`, expiresIn: (n) => `Expires in ${n} days`,
+    tlsCert: (host) => `${host} (TLS certificate)`, domainReg: (domain) => `${domain} (domain registration)`, expiresIn: (n) => `Expires in ${n} days`,
     incidentDelivery: 'Incident alert delivery', alertDelivery: (id) => `${id} alert delivery`, deliveryUnverified: 'Delivery has not been verified',
     slowFallback: 'Degraded', needsReview: 'Needs review',
   },
