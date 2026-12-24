@@ -73,7 +73,8 @@ try {
     assert.ok(await page.locator('.history-detail > .failure-run:first-child').isVisible());
     await update({ ...data, targets: [{ ...target, up: false }], history24h: { demo: {
       ...data.history24h.demo, latestFailure: {
-        kind: 'timeout', firstAt: now - 180_000, lastAt: now, count: 4, nextPassAt: null,
+        // The server saves samples just after it stamps checkedAt.
+        kind: 'timeout', firstAt: now - 180_000, lastAt: now + 5, count: 4, nextPassAt: null,
       },
     } } });
     assert.match(await page.textContent('#attention .since'), /11:57–12:00.*Failed samples span 3 min/);
@@ -165,7 +166,7 @@ try {
     assert.equal(await page.textContent('#global-title'), 'Some monitoring data is unavailable');
     assert.equal(await page.textContent('#summary-docker + .tile-note'), 'Unknown');
     await update({ ...data, certificates: [
-      { host: 'a.example', ok: true, daysRemaining: -1, validTo: 'Nov 12 11:40:00 2026 GMT' },
+      { host: 'a.example', ok: true, daysRemaining: -1, validTo: 'Nov 12 20:00:00 2026 GMT' },
       { host: 'b.example', ok: true, daysRemaining: 0 },
     ] });
     assert.match(await page.textContent('#global-detail'), /expired certificate may block HTTPS/);
@@ -173,7 +174,7 @@ try {
     assert.match(await page.textContent('#global-detail'), /passing probe does not guarantee browser access/);
     assert.equal(await page.locator('#attention .expired').count(), 1);
     assert.match(await page.textContent('#summary-public + .tile-note'), /TLS expired/);
-    assert.match(await page.textContent('#attention'), /Expired on 2026-11-12/);
+    assert.match(await page.textContent('#attention'), /Expired on 2026-11-13/);
     assert.deepEqual(await page.locator('#cert-list .row-right').allTextContents(), ['Expired', 'Under 24 h']);
     await update({ ...data, certificates: [
       { host: 'expired.example', ok: false, error: 'certificate has expired' },

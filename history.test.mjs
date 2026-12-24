@@ -52,6 +52,8 @@ test('public history describes the latest failed samples without retaining diagn
   record(3, { statusCode: 200, detail: 'Missing text: private keyword' });
   const result = () => summarizeHistory(history, now).web.latestFailure;
   assert.deepEqual(result(), { firstAt: now - 240_000, lastAt: now - 180_000, nextPassAt: null, count: 2, kind: 'content' });
+  record(2.5, { statusCode: 502, detail: 'Missing text: private keyword' });
+  assert.equal(result().kind, 502, 'an HTTP error page also lacks the keyword');
   record(2, { up: true });
   assert.equal(result().nextPassAt, now - 120_000);
   assert.doesNotMatch(JSON.stringify(history), /private/);

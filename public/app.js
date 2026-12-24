@@ -425,7 +425,8 @@ function failingSince(id, history, anchor) {
   const bars = history?.[id]?.bars;
   if (!bars || bars.at(-1) !== '2') return null;
   const run = history[id].latestFailure;
-  if (run && !run.nextPassAt && run.firstAt <= run.lastAt && run.lastAt <= anchor) {
+  // The server saves samples just after stamping checkedAt, so allow for that gap.
+  if (run && !run.nextPassAt && run.firstAt <= run.lastAt && run.lastAt <= anchor + POLL_MS) {
     return { at: run.firstAt, last: run.lastAt };
   }
   let index = bars.length;
@@ -717,7 +718,7 @@ function certificateRisk(cert, anchor) {
   const expiry = Date.parse(cert.validTo || '');
   // A contradictory or absent date must not turn into an invented expiry.
   if (!Number.isFinite(expiry) || expiry > anchor) return t('noExpiry');
-  const date = new Date(expiry).toISOString().slice(0, 10);
+  const date = new Date(expiry).toLocaleDateString('sv-SE');
   return `${t('expiredOn', date)} · ${t('tlsRisk')}`;
 }
 

@@ -7,7 +7,8 @@ function failureKind(item) {
   if (item.detail === 'Timed out') return 'timeout';
   if (item.detail === 'DNS resolution failed') return 'dns';
   if (item.detail === 'Unreachable') return 'unreachable';
-  if (/^(Missing|Unexpected) text: /.test(item.detail)) return 'content';
+  // An HTTP error page usually lacks the keyword too. Keep the status as the cause.
+  if (!(item.statusCode >= 400) && /^(Missing|Unexpected) text: /.test(item.detail)) return 'content';
   return Number.isInteger(item.statusCode) && item.statusCode >= 100 && item.statusCode <= 599
     ? item.statusCode : 'unknown';
 }
