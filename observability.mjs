@@ -1,4 +1,5 @@
 // Pure renderers for the Prometheus metrics endpoint, the status badge, and the incident RSS feed.
+import { skyServerBackupRelatedChecks } from './backup-policy.mjs';
 
 function escapeLabel(value) {
   return String(value ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, ' ');
@@ -12,13 +13,14 @@ export function countIncidents(state, thresholds = {}) {
   const certWarn = thresholds.certWarnDays ?? 21;
   const domainWarn = thresholds.domainWarnDays ?? 30;
   const now = Date.now();
+  const relatedChecks = new Set(skyServerBackupRelatedChecks(state.agents, 180_000, now));
   let count = 0;
   for (const target of state.targets || []) if (!target.up || target.degraded) count += 1;
   for (const service of state.services || []) if (!service.up) count += 1;
   for (const heartbeat of state.heartbeats || []) if (!heartbeat.up) count += 1;
-  for (const agent of Object.values(state.agents || {})) {
+  for (const [agentId, agent] of Object.entries(state.agents || {})) {
     const stale = !agent.receivedAt || now - new Date(agent.receivedAt).getTime() > 180_000;
-    for (const item of agent.items || []) if (stale || !item.up) count += 1;
+    for (const item of agent.items || []) if ((stale || !item.up) && !relatedChecks.has(`${agentId}:${item.id}`)) count += 1;
   }
   for (const cert of state.certificates || []) if (cert.ok && cert.daysRemaining != null && cert.daysRemaining <= certWarn) count += 1;
   for (const domain of state.domains || []) if (domain.ok && domain.daysRemaining != null && domain.daysRemaining <= domainWarn) count += 1;
@@ -40,7 +42,9 @@ export function renderMetrics(state, { version = 'unknown' } = {}) {
   }
   for (const service of state.services || []) up.push([`kind="service",id="${escapeLabel(service.name)}",name="${escapeLabel(service.name)}"`, service.up ? 1 : 0]);
   for (const heartbeat of state.heartbeats || []) up.push([`kind="heartbeat",id="${escapeLabel(heartbeat.id)}",name="${escapeLabel(heartbeat.name)}"`, heartbeat.up ? 1 : 0]);
-  for (const check of state.gateway?.checks || []) up.push([`kind="gateway",id="${escapeLabel(check.id)}",name="${escapeLabel(check.name)}"`, check.up ? 1 : 0]);
+  for (const check of state.gateway?.checks || []) {
+    if (!check.advisory) up.push([`kind="gateway",id="${escapeLabel(check.id)}",name="${escapeLabel(check.name)}"`, check.up ? 1 : 0]);
+  }
   gauge('sky_up', 'Monitored entity availability (1 up, 0 down)', up);
   gauge('sky_gateway_quota_used_percent', 'AI gateway subscription usage window, percent used',
     (state.gateway?.usage?.windows || []).map((w) => [`window="${escapeLabel(w.id)}",minutes="${w.windowMinutes ?? ''}"`, w.usedPercent]));

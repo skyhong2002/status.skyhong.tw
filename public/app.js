@@ -1211,7 +1211,7 @@ function collectIssues(data, remote, ctx) {
   return [
     ...(data.errors?.length ? [{ name: t('incomplete'), detail: t('collector'), level: 'warn', kind: 'collector', rank: RANK.warn, anchor: 'docker-panel', href: '#infrastructure' }] : []),
     ...data.services.filter((item) => !item.up).map((item) => ({ name: item.name, detail: diagnostic(item.detail), level: 'down', rank: RANK.infra, href: '#infrastructure', anchor: checkAnchor('docker', item.id), since: since(item.id) })),
-    ...remoteIssues(remote, since, hosts),
+    ...remoteIssues(remote, since, hosts, new Set(data.relatedChecks)),
     ...(data.gateway?.checks || []).filter((check) => !check.up).map((check) => {
       const status = gatewayCheckStatus(check, data.gateway.usage);
       const host = hosts.find((node) => node.checks.some((entry) => entry.id && entry.id === check.id) ||
@@ -1233,7 +1233,7 @@ function collectIssues(data, remote, ctx) {
 }
 
 // A silent agent is one incident, not one per item it used to report.
-function remoteIssues(remote, since, hosts) {
+function remoteIssues(remote, since, hosts, relatedChecks) {
   const issues = [];
   for (const agentId of new Set(remote.map((item) => item.agentId))) {
     const items = remote.filter((item) => item.agentId === agentId);
@@ -1245,7 +1245,8 @@ function remoteIssues(remote, since, hosts) {
       issues.push({ hostGroup, name: t('agentOffline', host), unknown: items.length, detail: t('agentOfflineDetail', ago(items[0].receivedAt), items.length), level: 'down', rank: RANK.unknown, href: '#infrastructure', anchor: checkAnchor('remote', items[0].id) });
       continue;
     }
-    issues.push(...items.filter((item) => !item.up).map((item) => ({ hostGroup, name: `${host} · ${remoteName(item)}`, detail: diagnostic(item.detail), level: 'down', rank: RANK.infra, href: '#infrastructure', anchor: checkAnchor('remote', item.id), since: since(item.id) })));
+    // Symptoms of a failed backup are already covered by its own incident.
+    issues.push(...items.filter((item) => !item.up && !relatedChecks.has(item.id)).map((item) => ({ hostGroup, name: `${host} · ${remoteName(item)}`, detail: diagnostic(item.detail), level: 'down', rank: RANK.infra, href: '#infrastructure', anchor: checkAnchor('remote', item.id), since: since(item.id) })));
   }
   return issues;
 }
@@ -1651,6 +1652,8 @@ async function load() {
     if (!response.ok) throw new Error('Status unavailable');
     const data = await response.json();
     if (!Array.isArray(data?.targets) || !Array.isArray(data.services)) throw new Error('Invalid snapshot');
+    // Quota never pages, so the server keeps these checks up. The page still lists a warning as needing attention.
+    for (const check of data.gateway?.checks || []) if (check.advisory) check.up = !check.warning;
     lastData = data;
     receivedAt = Date.now();
     failed = false;

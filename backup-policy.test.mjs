@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { skyServerBackupHeartbeat, responsePolicy, responderIncidents } from './backup-policy.mjs';
+import { skyServerBackupHeartbeat, responsePolicy, responderIncidents, skyServerBackupRelatedChecks } from './backup-policy.mjs';
+import { countIncidents } from './observability.mjs';
 import { configureSkyServerBackup } from './scripts/configure_skyserver_backup.mjs';
 import { heartbeatStatus } from './heartbeats.mjs';
 
@@ -41,4 +42,19 @@ test('backup incidents require report-only gated review while unrelated incident
   const result = responderIncidents([incident, other]);
   assert.deepEqual(result.active, [other]);
   assert.deepEqual(result.reportOnly[0], { ...incident, responsePolicy: responsePolicy(incident.id) });
+});
+
+test('counts backup-only symptoms once and preserves independent observer and tag failures', () => {
+  const root = { id: 'backup-reliability', up: false };
+  const tag = { id: 'tag-backup', up: false, detail: 'USER · tag-only NAS receipt fresh; A+NAS integration unverified' };
+  const observer = { id: 'host-observer-http', up: false, detail: 'HTTP 503 · backup_reliability' };
+  const agent = { receivedAt: new Date().toISOString(), items: [root, tag, observer] };
+  const agents = { 'sky-server': agent };
+  assert.deepEqual(skyServerBackupRelatedChecks(agents), ['sky-server:tag-backup', 'sky-server:host-observer-http']);
+  assert.equal(countIncidents({ agents }), 1);
+  assert.deepEqual(skyServerBackupRelatedChecks(agents, 180_000, Date.now() + 181_000), []);
+  agent.items = [root, { ...tag, detail: 'timer/last run failed' }, { ...observer, detail: `${observer.detail}, reporter` }];
+  assert.equal(countIncidents({ agents }), 3);
+  agent.items = [tag, observer];
+  assert.equal(countIncidents({ agents }), 2);
 });

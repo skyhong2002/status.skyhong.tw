@@ -317,6 +317,23 @@ try {
     assert.match(await page.textContent('#attention'), /接近上限/);
     assert.doesNotMatch(await page.textContent('#attention'), /故障/);
     assert.match(await page.textContent('#gateway-failures'), /93%/);
+    // The server keeps advisory quota checks up. A warning still needs attention, a normal reading doesn't.
+    for (const warning of [true, false]) {
+      await update({ ...data, gateway: {
+        hosts: [{ ...host, checks: [probe] }], checks: [probe, { ...shared, up: true, advisory: true, warning }],
+        usage: { fresh: true, checkedAt: data.checkedAt, windows: [{ id: 'weekly', windowMinutes: 10080, usedPercent: warning ? 93 : 20, warning }] },
+      } });
+      assert.equal(await page.textContent('#summary-gateway'), warning ? '1 / 2' : '2 / 2');
+      assert.equal(await page.locator('#attention a').count(), warning ? 1 : 0);
+      if (warning) assert.match(await page.textContent('#attention'), /接近上限/);
+      assert.equal(await page.textContent('#global-title'), warning ? '有項目需要留意' : '所有系統運作正常');
+    }
+    // Backup symptoms stay listed as failing without repeating the backup incident.
+    const backups = { host: 'Server', receivedAt: data.checkedAt, items: ['Backup', 'Tag', 'Observer'].map((name) => ({ id: name, name, up: false, detail: name })) };
+    await update({ ...data, agents: { server: backups }, relatedChecks: ['server:Tag', 'server:Observer'] });
+    assert.equal(await page.locator('#attention a').count(), 1);
+    assert.match(await page.textContent('#attention'), /Backup/);
+    assert.equal(await page.textContent('#remote-total'), '0/3');
     // The reading is still current, but its reset time has passed.
     const resetAt = (offset) => ({ ...data, gateway: {
       hosts: [{ ...host, checks: [probe] }], checks: [probe, { ...shared, detail: '100% used' }],

@@ -169,7 +169,7 @@ export function buildGatewaySnapshot({ hosts, probes = {}, probeConfigured, repo
     const u = usageEntry.report.usage;
     const sourceFresh = isFresh(usageEntry);
     const usageFresh = sourceFresh && Boolean(u?.ok) && fresh(u.checkedAt, now, USAGE_STALE_MS);
-    const windows = (u?.windows || []).map((window) => ({ ...window, label: windowLabel(window.windowMinutes), up: window.usedPercent < QUOTA_WARN_PERCENT }));
+    const windows = (u?.windows || []).map((window) => ({ ...window, label: windowLabel(window.windowMinutes), warning: window.usedPercent >= QUOTA_WARN_PERCENT || Boolean(u.limitReached) }));
     usage = { fresh: usageFresh, checkedAt: u?.checkedAt || null, plan: u?.plan || null, accountMatches: u?.accountMatches ?? null, limitReached: Boolean(u?.limitReached), windows };
     // A silent agent is already one incident (its host's telemetry check); don't add a second.
     if (sourceFresh) {
@@ -183,7 +183,7 @@ export function buildGatewaySnapshot({ hosts, probes = {}, probeConfigured, repo
       });
       for (const window of windows) {
         const resets = window.resetsAt ? ` · resets ${window.resetsAt}` : '';
-        checks.push({ id: `gateway:quota:${window.id}`, name: `AI gateway · ${window.label.toLowerCase()}`, up: window.up && !u.limitReached, detail: `${window.usedPercent}% used${resets}` });
+        checks.push({ id: `gateway:quota:${window.id}`, name: `AI gateway · ${window.label.toLowerCase()}`, up: true, advisory: true, warning: window.warning, detail: `${window.usedPercent}% used${resets}` });
       }
     }
   }

@@ -9,7 +9,7 @@ import { checkCertificate, checkDomainExpiry, evaluateBody, resolveHost } from '
 import { createUptimeStore } from './uptime.mjs';
 import { renderMetrics, renderBadge, renderFeed, countIncidents } from './observability.mjs';
 import { buildGatewaySnapshot, migrateGatewayReports, parseGatewayHosts, probeGateway, sanitizeGatewayReport } from './gateway.mjs';
-import { responderIncidents } from './backup-policy.mjs';
+import { responderIncidents, skyServerBackupRelatedChecks } from './backup-policy.mjs';
 import { pruneHistory, recordHistory as appendHistory, summarizeHistory } from './history.mjs';
 import { DEFAULT_LANG, localizeIndex, preferredLanguage, renderRobots, renderSitemap, robotsTag } from './seo.mjs';
 import { containerStatus, runningProjects } from './docker.mjs';
@@ -61,7 +61,7 @@ const targets = parseJson(process.env.STATUS_TARGETS_JSON, [
   { id: 'harmonica-observe', name: 'harmonica.observe.tw', group: 'Products', url: 'https://harmonica.observe.tw', checkUrl: 'https://harmonica.observe.tw/?lang=en', keyword: 'Harmonica Observatory' },
   { id: 'youtube-observe', name: 'youtube.observe.tw', group: 'Products', url: 'https://youtube.observe.tw', keyword: 'YouTube Board', latencyThresholdMs: 5000 },
   { id: 'plaud-skyhong', name: 'plaud.observe.tw', group: 'Products', url: 'https://plaud.observe.tw', checkUrl: 'https://plaud.observe.tw/healthz', keyword: '"status":"ok"' },
-  { id: 'mayor2026-observe', name: 'mayor2026.observe.tw', group: 'Products', url: 'https://mayor2026.observe.tw', keyword: '2026 市長' },
+  { id: 'mayor2026-observe', name: 'mayor2026.observe.tw', group: 'Products', url: 'https://mayor2026.observe.tw', keyword: '2026 地方選舉官方來源觀測站' },
   { id: 'infovore', name: 'Infovore', group: 'Products', url: 'https://infovore.skyhong.tw', keyword: 'infovore', latencyThresholdMs: 5000 },
   { id: 'urtube-observe', name: 'urtube.observe.tw', group: 'Products', url: 'https://urtube.observe.tw', checkUrl: 'https://urtube.observe.tw/healthz', keyword: '"status":"healthy"' },
   { id: 'n8n', name: 'n8n automations', group: 'Operations', url: 'https://n8n.skyhong.tw', checkUrl: 'https://n8n.skyhong.tw/healthz/readiness', keyword: '"status":"ok"' },
@@ -240,20 +240,22 @@ async function refresh() {
   const gatewayItems = state.gateway?.checks || [];
   const heartbeatItems = heartbeats.items();
   state.heartbeats = heartbeatItems;
+  const remote = remoteItems();
+  const relatedChecks = new Set(skyServerBackupRelatedChecks(state.agents, intervalMs * 3));
   const gatewayHistory = gatewayItems.filter((item) => item.id.endsWith(':probe'));
-  const historyItems = [...checkedTargets, ...services, ...heartbeatItems, ...gatewayHistory, ...remoteItems()];
+  const historyItems = [...checkedTargets, ...services, ...heartbeatItems, ...gatewayHistory, ...remote];
   recordHistory([...checkedTargets, ...services, ...heartbeatItems, ...gatewayHistory]);
   try { uptimeStore.record(historyItems); state.uptime = uptimeStore.summary(historyItems.map((item) => item.id)); } catch {}
   const alertItems = [
     ...checkedTargets.map((t) => ({ id: `target:${t.id}`, name: t.name, up: t.up, detail: t.statusCode ? `HTTP ${t.statusCode} · ${t.detail}` : t.detail })),
     ...services.map((s) => ({ id: `runtime:${s.name}`, name: s.name, up: s.up, detail: s.detail })),
-    ...remoteItems().map((r) => ({ id: `remote:${r.id}`, name: r.name, up: r.up, detail: r.detail })),
+    ...remote.filter((r) => !relatedChecks.has(r.id)).map((r) => ({ id: `remote:${r.id}`, name: r.name, up: r.up, detail: r.detail })),
     ...heartbeatItems.map((h) => ({ id: `heartbeat:${h.id}`, name: `${h.name} · heartbeat`, up: h.up, detail: h.detail })),
     // Only alert on a real, known expiry crossing the threshold — never on a check failure/timeout (avoids false incidents).
     ...state.certificates.filter((c) => c.ok && c.daysRemaining != null).map((c) => ({ id: `cert:${c.host}`, name: `${c.host} · TLS certificate`, up: c.daysRemaining > certWarnDays, detail: `valid ${c.daysRemaining}d · ${c.issuer || 'cert'}` })),
     ...state.domains.filter((d) => d.ok && d.daysRemaining != null).map((d) => ({ id: `domain:${d.domain}`, name: `${d.domain} · domain registration`, up: d.daysRemaining > domainWarnDays, detail: `expires in ${d.daysRemaining}d` })),
   ];
-  alertItems.push(...gatewayItems);
+  alertItems.push(...gatewayItems.filter((item) => !item.advisory));
   alertItemsLatest = alertItems;
   state.maintenance = activeMaintenance();
   if (!state.maintenance) { try { await alerter.evaluate(alertItems); } catch {} }
@@ -427,7 +429,9 @@ const server = createServer(async (request, response) => {
     if (rateLimited(`alert-test:${clientIp(request)}`, 5, 60_000)) { response.writeHead(429, securityHeaders()); return response.end('Too many requests'); }
     return testAlerts(request, response);
   }
-  if (url.pathname === '/api/status') return json(response, state);
+  if (url.pathname === '/api/status') return json(response, {
+    ...state, relatedChecks: skyServerBackupRelatedChecks(state.agents, intervalMs * 3),
+  });
   // Active incidents for automated responders (Hermes): the same items and thresholds that page Discord.
   if (url.pathname === '/api/incidents') return json(response, {
     checkedAt: state.checkedAt, maintenance: state.maintenance, monitored: alertItemsLatest.length,
