@@ -106,7 +106,8 @@ try {
       await update(incident);
       assert.equal(await review.textContent(), 'Review active issues');
       await update(last);
-      assert.equal(await review.textContent(), 'Review last known issues');
+      assert.equal(await review.textContent(), 'Last known issues');
+      assert.equal(await page.evaluate(() => document.querySelector('#refresh').offsetTop - document.querySelector('#review-issues').offsetTop), 0);
       await page.click('#lang-toggle');
       assert.equal(await review.textContent(), '查看上次待處理項目');
       await page.click('#lang-toggle');

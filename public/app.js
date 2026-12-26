@@ -180,7 +180,7 @@ const STRINGS = {
     incomplete: 'Some monitoring data is unavailable', collector: 'Docker status is temporarily unavailable.', noMonitors: 'No monitoring data',
     missingDetail: 'The check finished with no monitors to display.', attentionOnly: 'Items need attention', ends: (date) => 'Scheduled end: ' + date,
     availability: 'Uptime', history: 'View uptime and affected intervals', gaps: 'No recorded failures or gaps.', fewer: 'Show fewer',
-    issues: 'Review active issues', lastIssues: 'Review last known issues', expiresSoon: 'Under 24 h',
+    issues: 'Review active issues', lastIssues: 'Last known issues', expiresSoon: 'Under 24 h',
     tilePublic: 'Public endpoints', tileDocker: 'Docker services', tileRemote: 'Remote checks', tileGateway: 'AI gateway',
     attentionEyebrow: 'Attention', attentionTitle: 'Needs attention',
     productsEyebrow: 'External probes', productsTitle: 'Products and services',
