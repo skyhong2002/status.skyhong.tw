@@ -26,12 +26,13 @@ const STRINGS = {
     sampleTime: '失敗取樣', failedInterval: '時段內曾失敗', sampleSpan: (age) => `失敗取樣跨度 ${age}`,
     tileShort: { public: '公開端點', docker: 'Docker', remote: '遠端', gateway: 'AI 閘道' },
     jobsOnTime: (ratio) => `${ratio} 項準時`, probePassed: '探測通過', probeRate: '探測通過數', probeGroup: (n, total) => `${n}/${total} 探測通過`,
+    restricted: '存取受限', restrictedCount: (n) => `${n} 個端點存取受限`, allPassed: '所有檢查皆通過', passRate: '通過率',
     tlsBadge: '憑證過期', seeCheck: '查看檢查', recovered: '近 24 小時已恢復的服務', recoveryAction: '查看紀錄', previousFailure: '舊紀錄只保留時段，未記錄原因與確切中斷時間。',
     lastFailure: '最近一次異常', cause: '最後一次失敗', timeout: '連線逾時', dns: 'DNS 解析失敗', unreachable: '無法連線', content: '網頁內容不符',
     failedRun: (n) => `連續 ${n} 次檢查失敗`, nextPass: (at) => `下次檢查通過於 ${at}`, snapshotAt: (at) => `上次成功取得的資料 · ${at}`,
     quotaHigh: '額度接近上限', quotaFull: '額度已用盡', quotaCount: (n) => `${n} 項額度需留意`, expiredOn: (date) => `已於 ${date} 到期`,
     scale: (days) => `滿格 ${days} 天`, recentCheck: (time) => `上次 ${time}`, hostEvents: (n) => `同一主機的 ${n} 項檢查`,
-    noExpiry: '憑證已過期，到期日期未確認。HTTPS 連線可能受阻。', rawNotice: '公告原文', slowLegend: '緩慢仍可用',
+    noExpiry: '憑證已過期，到期日期未確認。HTTPS 連線可能受阻。', rawNotice: '公告原文', slowLegend: '緩慢仍算通過',
     tlsRisk: '憑證已過期，可能無法透過 HTTPS 連線。', passed: '端點可用數', unknown: '未知', warning: '提醒',
     maintenanceUnknown: '目前異常與維護的關聯尚未確認。',
     checksPassed: (n) => `${n} 個公開端點皆可用`, slowPart: (n) => `${n} 個回應緩慢`,
@@ -56,7 +57,7 @@ const STRINGS = {
     tilePublic: '公開端點', tileDocker: 'Docker 服務', tileRemote: '遠端檢查', tileGateway: 'AI 閘道',
     attentionEyebrow: '待處理', attentionTitle: '需要注意',
     productsEyebrow: '外部探測', productsTitle: '產品與服務',
-    legendUp: '正常', legendDown: '故障', legendNone: '無資料', legendNote: '過去 24 小時，每格 30 分鐘',
+    legendUp: '探測通過', legendDown: '探測失敗', legendNone: '無資料', legendNote: '過去 24 小時，每格 30 分鐘',
     infraEyebrow: '執行環境', infraTitle: '基礎設施', infraMeta: '唯讀代理程式 · 每分鐘更新',
     dockerTitle: 'Docker 服務', remoteKicker: '遠端代理程式', remoteTitle: '遠端檢查',
     jobsEyebrow: '失聯偵測', jobsTitle: '排程工作', jobsMeta: '未按時回報即視為事件',
@@ -154,12 +155,13 @@ const STRINGS = {
     sampleTime: 'Failed samples', failedInterval: 'Failure recorded within', sampleSpan: (age) => `Failed samples span ${age}`,
     tileShort: { public: 'Public', docker: 'Docker', remote: 'Remote', gateway: 'Gateway' },
     jobsOnTime: (ratio) => `${ratio} jobs on time`, probePassed: 'Probe passed', probeRate: 'Probes passed', probeGroup: (n, total) => `${n}/${total} probes passed`,
+    restricted: 'Restricted', restrictedCount: (n) => `${n} endpoint${n === 1 ? '' : 's'} with restricted access`, allPassed: 'All checks passed', passRate: 'Pass rate',
     tlsBadge: 'TLS expired', seeCheck: 'View check', recovered: 'Recovered in the last 24 h', recoveryAction: 'View history', previousFailure: 'Only intervals were saved. Cause and exact downtime are unavailable.',
     lastFailure: 'Latest incident', cause: 'Last failed check', timeout: 'Timed out', dns: 'DNS resolution failed', unreachable: 'Unreachable', content: 'Content check failed',
     failedRun: (n) => n === 1 ? '1 failed check' : `${n} consecutive failed checks`, nextPass: (at) => `Next passing check at ${at}`, snapshotAt: (at) => `Last successful snapshot · ${at}`,
     quotaHigh: 'Near quota limit', quotaFull: 'Quota exhausted', quotaCount: (n) => `${n} quota${n === 1 ? '' : 's'} to watch`, expiredOn: (date) => `Expired on ${date}`,
     scale: (days) => `Full scale · ${days} days`, recentCheck: (time) => `Last ${time}`, hostEvents: (n) => `${n} checks on this host`,
-    noExpiry: 'Certificate expired. Date unconfirmed. This may block HTTPS access.', rawNotice: 'Original notice', slowLegend: 'Slow counts as available',
+    noExpiry: 'Certificate expired. Date unconfirmed. This may block HTTPS access.', rawNotice: 'Original notice', slowLegend: 'Slow probes still pass',
     tlsRisk: 'An expired certificate may block HTTPS access.', passed: 'Available endpoints', unknown: 'Unknown', warning: 'Warning',
     maintenanceUnknown: 'It is unclear whether these issues are related to maintenance.',
     checksPassed: (n) => n === 1 ? '1 public endpoint available' : `All ${n} public endpoints available`, slowPart: (n) => `${n} responding slowly`,
@@ -184,7 +186,7 @@ const STRINGS = {
     tilePublic: 'Public endpoints', tileDocker: 'Docker services', tileRemote: 'Remote checks', tileGateway: 'AI gateway',
     attentionEyebrow: 'Attention', attentionTitle: 'Needs attention',
     productsEyebrow: 'External probes', productsTitle: 'Products and services',
-    legendUp: 'Up', legendDown: 'Down', legendNone: 'No data', legendNote: 'Last 24 h, 30 min per bar',
+    legendUp: 'Probe passed', legendDown: 'Probe failed', legendNone: 'No data', legendNote: 'Last 24 h, 30 min per bar',
     infraEyebrow: 'Runtime', infraTitle: 'Infrastructure', infraMeta: 'Read-only agents · refreshed every minute',
     dockerTitle: 'Docker services', remoteKicker: 'Remote agents', remoteTitle: 'Remote checks',
     jobsEyebrow: "Dead-man's switch", jobsTitle: 'Scheduled jobs', jobsMeta: 'A missed check-in triggers an incident',
@@ -489,7 +491,7 @@ function historyControl(sla, anchor, name, id) {
   const failed = sla.bars.filter((state) => state === 'down').length;
   const missing = sla.bars.filter((state) => state === 'empty').length;
   const flags = [failed && t('failedBins', failed), missing && t('missingBins', missing)].filter(Boolean).join(' · ');
-  const label = [name, t('historyAction'), t('history'), flags].filter(Boolean).join(' · ');
+  const label = [name, t('historyAction'), t(sla.probeOnly ? 'passRate' : 'history'), flags].filter(Boolean).join(' · ');
   return `<button type="button" class="history-toggle" aria-expanded="false" aria-controls="${id}" aria-label="${esc(label)}">
     ${barsHtml(sla.bars, anchor)}
     <span class="history-caption"><span class="num">${esc(intervalLabel(anchor - 24 * HOUR, anchor, chartTime))}</span>
@@ -527,9 +529,15 @@ function diagnostic(text) {
 }
 
 // ---------- products ----------
+// A configured authentication or edge challenge proves the probe reached the endpoint.
+function restrictedAccess(target) {
+  return target.up && (target.statusCode === 401 || target.statusCode === 403);
+}
+
 function statusLabel(target) {
   if (!target.up) return { state: 'down', text: t('unavailable') };
   if (target.degraded) return { state: 'warn', text: t('degraded') };
+  if (restrictedAccess(target)) return { state: 'off', text: t('restricted') };
   return { state: 'ok', text: t('operational') };
 }
 
@@ -576,26 +584,29 @@ function historyDetails(sla, anchor) {
     intervals.push(`<li class="${state}">${intervalLabel(from, start + i * BIN_MS, chartTime)} · ${esc(t(state === 'down' ? 'barDown' : 'barNone'))}</li>`);
   }
   const stats = sla.periods.map(([period, value]) => `<div><dt>${esc(period)}</dt><dd>${esc(value)}</dd></div>`).join('');
-  return `${failureSummary(sla)}<strong>${esc(t('availability'))}</strong><dl>${stats}</dl><strong>${esc(t('legendNote'))}</strong>${intervals.length ? `<ul>${intervals.join('')}</ul>` : `<p>${esc(t('gaps'))}</p>`}`;
+  return `${failureSummary(sla)}<strong>${esc(t(sla.probeOnly ? 'passRate' : 'availability'))}</strong><dl>${stats}</dl><strong>${esc(t('legendNote'))}</strong>${intervals.length ? `<ul>${intervals.join('')}</ul>` : `<p>${esc(t('gaps'))}</p>`}`;
 }
 
 function monitorRow(target, data, ctx) {
   const sla = slaSummary(target, data);
+  const restricted = restrictedAccess(target);
+  sla.probeOnly = restricted || (Array.isArray(target.acceptedStatuses) && target.acceptedStatuses.some((code) => code === 401 || code === 403));
   const label = statusLabel(target);
   const tls = target.up && ctx.expiredHosts.has(targetHost(target));
   if (tls && !target.degraded) Object.assign(label, { state: 'warn', text: t('tlsBadge') });
-  const sub = target.degraded && target.degradedReason
-    ? diagnostic(target.degradedReason)
-    : target.statusCode ? `HTTP ${target.statusCode} · ${target.detail || 'OK'}` : (target.detail || '—');
+  const slowReason = target.degraded && diagnostic(target.degradedReason);
+  const sub = restricted
+    ? [`HTTP ${target.statusCode}`, t(tls || target.degraded ? 'restricted' : 'probePassed'), slowReason].filter(Boolean).join(' · ')
+    : slowReason || (target.statusCode ? `HTTP ${target.statusCode} · ${target.detail || 'OK'}` : (target.detail || '—'));
   // A failed connection's latency is just the timeout; don't present it as a response time.
   const latency = !target.up && !target.statusCode
     ? `<strong>—</strong><span>${esc(t('noResponse'))}</span>`
     : `<strong>${number(target.latencyMs)} ms</strong><span>${esc(t('response'))}</span>`;
-  const metricLabel = sla.value === '—' ? t('noHistory') : sla.label + ' ' + t('availability');
+  const metricLabel = sla.value === '—' ? t('noHistory') : sla.label + ' ' + t(sla.probeOnly ? 'passRate' : 'availability');
   const id = `history-${encodeURIComponent(target.id)}`;
   const clear = label.state === 'ok' && sla.bars.every((state) => state === 'up');
   return `<article class="monitor ${label.state}${clear ? ' clear' : ''}" id="product-${esc(target.id)}" tabindex="-1">
-    <div class="monitor-name"><a href="${esc(target.url)}" rel="noopener">${esc(target.name)}</a><span title="${esc(sub)}">${tls ? esc(t('probePassed')) + ' · ' : ''}${esc(sub)}</span></div>
+    <div class="monitor-name"><a href="${esc(target.url)}" rel="noopener">${esc(target.name)}</a><span title="${esc(sub)}">${tls && !restricted ? esc(t('probePassed')) + ' · ' : ''}${esc(sub)}</span></div>
     ${historyControl(sla, ctx.anchor, target.name, id)}
     <div class="metric latency">${latency}</div>
     <div class="metric uptime"><strong>${esc(sla.value)}</strong><span>${esc(metricLabel)}</span></div>
@@ -615,7 +626,7 @@ $('product-list').addEventListener('click', (event) => {
 
 function renderRecoveries(data, ctx) {
   const panel = $('recoveries');
-  const recovered = data.targets.filter((target) => target.up && !target.degraded &&
+  const recovered = data.targets.filter((target) => target.up && !target.degraded && !restrictedAccess(target) &&
     data.history24h?.[target.id]?.bars.includes('2'));
   panel.hidden = failed || outdated || !ctx.checked || !recovered.length;
   if (panel.hidden) return;
@@ -652,7 +663,8 @@ function renderProducts(data, ctx) {
     const available = members.filter((target) => target.up).length;
     const localized = { Products: '產品', Operations: '維運', Other: '其他' };
     const groupName = lang === ZH && Object.hasOwn(localized, group) ? localized[group] : group;
-    const title = groups.length > 1 ? `<div class="group-title"><span>${esc(groupName)}</span><b>${esc(t(members.some((target) => ctx.expiredHosts.has(targetHost(target))) ? 'probeGroup' : 'groupAvailable', available, members.length))}</b></div>` : '';
+    const probeOnly = members.some((target) => restrictedAccess(target) || ctx.expiredHosts.has(targetHost(target)));
+    const title = groups.length > 1 ? `<div class="group-title"><span>${esc(groupName)}</span><b>${esc(t(probeOnly ? 'probeGroup' : 'groupAvailable', available, members.length))}</b></div>` : '';
     return title + members.map((target) => monitorRow(target, data, ctx)).join('');
   }).join('') || `<div class="empty">${esc(ctx.checked ? t('noTargets') : t('notChecked'))}</div>`;
   for (const id of open) {
@@ -1328,13 +1340,13 @@ function renderAttention(issues) {
   $('attention').innerHTML = collapse('attention', groups.map(alertCard), ATTENTION_LIMIT);
 }
 
-function tile(id, { up, total, slow = 0, unknown = 0, missing = false, quota = 0, tls = false }) {
+function tile(id, { up, total, slow = 0, unknown = 0, missing = false, quota = 0, tls = false, restricted = 0 }) {
   const down = total - up - unknown - quota;
   const notes = [tls && t('tlsBadge'), missing && t('unknown'), quota && t('quotaCount', quota), down && t('failedCount', down), slow && t('slowCount', slow),
     unknown && t('unknownChecks', unknown)].filter(Boolean);
   const summary = $(`summary-${id}`);
   const label = summary.previousElementSibling;
-  const name = t(id === 'public' ? (tls ? 'probeRate' : 'passed') : label.dataset.i18n);
+  const name = t(id === 'public' ? (tls || restricted ? 'probeRate' : 'passed') : label.dataset.i18n);
   label.innerHTML = `<span class="tile-label">${esc(name)}</span><span class="tile-short" aria-hidden="true">${esc(t('tileShort')[id])}</span>`;
   const meter = $(`meter-${id}`);
   const tile = meter.closest('.stat-tile');
@@ -1413,8 +1425,10 @@ function renderGlobal(data, remote, issues, ctx) {
   const expired = warn.filter((issue) => issue.tlsExpired);
   const current = ctx.checked && !failed && !outdated;
   const total = data.targets.length;
+  const restricted = data.targets.filter(restrictedAccess).length;
   const impact = [
-    total && (unavailable ? t('impact', unavailable, total) : t('checksPassed', total)),
+    total && (unavailable ? t('impact', unavailable, total) : restricted ? t('probeGroup', total, total) : t('checksPassed', total)),
+    restricted && t('restrictedCount', restricted),
     slow && t('slowPart', slow),
   ].filter(Boolean).join(' · ');
   $('global-state').classList.toggle('has-issues', current && issues.length > 0);
@@ -1441,7 +1455,7 @@ function renderGlobal(data, remote, issues, ctx) {
   } else if (unavailable) {
     setHero('down', t(unavailable >= 3 ? 'majorTitle' : 'partialTitle'), impact);
   } else if (expired.length) {
-    setHero('down', t('tlsTitle'), total ? t('probeGroup', total, total) : '');
+    setHero('down', t('tlsTitle'), restricted ? impact : total ? t('probeGroup', total, total) : '');
   } else if (slow) {
     setHero('warn', t('warnTitle'), impact);
   } else if (down.some((issue) => !issue.unknown)) {
@@ -1452,6 +1466,8 @@ function renderGlobal(data, remote, issues, ctx) {
     setHero('warn', t('attentionOnly'), impact);
   } else if (!hasChecks) {
     setHero('pending', t('noMonitors'), t('missingDetail'));
+  } else if (restricted) {
+    setHero('', t('allPassed'), impact);
   } else {
     setHero('', t('okTitle'), t('okDetail'));
   }
@@ -1488,7 +1504,7 @@ function renderGlobal(data, remote, issues, ctx) {
   $('review-issues').hidden = !issues.length || !ctx.checked;
   $('review-issues').textContent = t(historical ? 'lastIssues' : 'issues');
   const gatewayChecks = data.gateway?.checks || [];
-  tile('public', { up: data.targets.filter((item) => item.up).length, total: data.targets.length, slow, tls: Boolean(expired.length) });
+  tile('public', { up: data.targets.filter((item) => item.up).length, total, slow, restricted, tls: Boolean(expired.length) });
   tile('docker', { up: data.services.filter((item) => item.up).length, total: data.services.length, missing: Boolean(data.errors?.length) });
   tile('remote', { up: remote.filter((item) => item.up).length, total: remote.length, unknown });
   tile('gateway', { up: gatewayChecks.filter((check) => check.up).length, total: gatewayChecks.length,
