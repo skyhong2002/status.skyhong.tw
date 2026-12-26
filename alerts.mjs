@@ -100,7 +100,15 @@ export async function createAlerter(options = {}) {
     return ok;
   }
 
-  async function evaluate(items, relatedIds = []) {
+  // Complete each delivery and state write before applying a newer snapshot.
+  let pending = Promise.resolve();
+  function evaluate(items, relatedIds = []) {
+    const evaluation = pending.then(() => evaluateSnapshot(items, relatedIds));
+    pending = evaluation.catch(() => {});
+    return evaluation;
+  }
+
+  async function evaluateSnapshot(items, relatedIds) {
     // A related symptom is covered by another incident. End its independent
     // episode without sending a recovery or rewriting incident history.
     for (const id of relatedIds) {

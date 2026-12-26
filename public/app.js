@@ -1529,7 +1529,7 @@ function renderNav(issues) {
 function render(data) {
   const focused = document.activeElement;
   const parent = focused.closest('#recoveries, .monitor, .alert-group, .row[id], .list, .attention-list, details[id]');
-  const visibleJobIndex = focused.matches('#jobs-list > .row[id]') && clipped(focused) < focused.offsetHeight
+  const visibleJobIndex = focused.matches('#jobs-list > .row[id]') && inView(focused)
     ? [...$('jobs-list').children].indexOf(focused) : -1;
   const firstCheck = $('dashboard').hidden;
   const checkedAt = Date.parse(data.checkedAt || '');
@@ -1554,15 +1554,19 @@ function render(data) {
   markSection();
   if (!focused.isConnected && parent?.id) {
     // A member may have become a standalone incident since the last poll.
-    const container = parent.matches('.alert-group') && focused.matches('a') ? $('attention') : $(parent.id);
-    restoreFocus(focused, container, visibleJobIndex);
+    const replacement = $(parent.id);
+    if (parent.matches('.alert-group') && !replacement) {
+      const members = focused.matches('a') ? [focused] : [...parent.querySelectorAll('a')];
+      const destinations = new Set([...$('attention').querySelectorAll('a')].map((link) => link.href));
+      const survivor = members.find((member) => destinations.has(member.href));
+      if (survivor) restoreFocus(survivor, $('attention'), -1);
+    } else restoreFocus(focused, replacement, visibleJobIndex);
   }
 }
 
-// How much of an element is under the header or below the fold.
-function clipped(element) {
+function inView(element) {
   const { top, bottom } = element.getBoundingClientRect();
-  return Math.max(0, document.querySelector('.site-header').getBoundingClientRect().bottom - top, bottom - innerHeight);
+  return bottom > document.querySelector('.site-header').getBoundingClientRect().bottom && top < innerHeight;
 }
 
 function unfold(target) {
@@ -1640,7 +1644,7 @@ function restoreFocus(previous, container, visibleJobIndex) {
   unfold(next);
   next.focus({ preventScroll: true });
   // Follow a focused row only when the new order moved it out of a view it was in.
-  if (visibleJobIndex >= 0 && $('jobs-list').children[visibleJobIndex] !== next && clipped(next) > 0) {
+  if (visibleJobIndex >= 0 && $('jobs-list').children[visibleJobIndex] !== next && !inView(next)) {
     next.scrollIntoView({ block: 'center', behavior: 'instant' });
   }
 }

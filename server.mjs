@@ -258,8 +258,9 @@ async function refresh() {
   alertItems.push(...gatewayItems.filter((item) => !item.advisory));
   alertItemsLatest = alertItems;
   state.maintenance = activeMaintenance();
-  if (!state.maintenance) {
-    try { await alerter.evaluate(alertItems, [...relatedChecks].map((id) => `remote:${id}`)); } catch {}
+  if (!state.maintenance || relatedChecks.size) {
+    const relatedIds = [...relatedChecks].map((id) => `remote:${id}`);
+    try { await alerter.evaluate(state.maintenance ? [] : alertItems, relatedIds); } catch {}
   }
   state.alertDelivery = { incident: alerter.deliveryStatus() };
   pruneHistory(history);

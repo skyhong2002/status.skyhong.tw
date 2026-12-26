@@ -164,3 +164,24 @@ test('a related symptom silently ends its own alert episode, including across re
   assert.equal(sends.length, 2);
   assert.deepEqual(restarted.recentIncidents().map((event) => event.type), ['down', 'down']);
 });
+
+test('a delayed alert cannot undo suppression on the next check', async () => {
+  const started = Promise.withResolvers();
+  const delivery = Promise.withResolvers();
+  let attempts = 0;
+  const alerter = await createAlerter({
+    dataDir: temporaryDataDir(), failureThreshold: 2,
+    send: () => { attempts++; started.resolve(); return delivery.promise; },
+  });
+  const observer = { id: 'remote:sky-server:host-observer-http', name: 'Observer', up: false };
+  await alerter.evaluate([observer]);
+  const pending = alerter.evaluate([observer]);
+  await started.promise;
+  const suppressed = alerter.evaluate([], [observer.id]);
+  delivery.resolve(true);
+  await Promise.all([pending, suppressed]);
+  await alerter.evaluate([observer]);
+  assert.equal(alerter.activeIncidents([observer])[0].failCount, 1);
+  await alerter.evaluate([observer]);
+  assert.equal(attempts, 2);
+});

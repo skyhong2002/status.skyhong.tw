@@ -189,6 +189,11 @@ try {
       assert.ok(await member.evaluate((el) => document.activeElement === el));
       assert.equal(await page.locator('#attention details[open] li').count(), others.length ? others.length + 1 : 0);
     }
+    await update({ ...data, targets: failures.slice(5, 7) });
+    await page.locator('#attention summary').focus();
+    snapshot = { ...data, targets: [failures[6]] };
+    await page.evaluate(() => refresh());
+    assert.ok(await member.evaluate((el) => document.activeElement === el));
     await update({ ...data, services: [], errors: ['Docker status temporarily unavailable'] });
     assert.equal(await page.textContent('#global-title'), 'Some monitoring data is unavailable');
     assert.equal(await page.textContent('#summary-docker + .tile-note'), 'Unknown');
@@ -258,9 +263,20 @@ try {
     await page.evaluate(() => refresh());
     // Native scroll anchoring can change scrollY as the alert above grows.
     assert.ok(Math.abs(await late.evaluate((el) => el.getBoundingClientRect().top) - nearFold) <= 1);
+    // Moving one slot up while still partly visible should not jump to the center.
+    const taller = snapshot.heartbeats;
+    const extra = { id: 'extra', name: 'Other job', up: false, detail: 'Missing' };
+    snapshot = { ...data, heartbeats: [extra, ...taller] };
+    await page.evaluate(() => refresh());
+    const job = page.locator('[id="check-job-工作 10"]');
+    await job.evaluate((el) => scrollBy({ top: el.getBoundingClientRect().top - innerHeight + 24, behavior: 'instant' }));
+    snapshot = { ...data, heartbeats: [...taller, extra] };
+    await page.evaluate(() => refresh());
+    assert.ok(await job.evaluate((el) => el === document.activeElement &&
+      el.getBoundingClientRect().top > innerHeight / 2 && el.getBoundingClientRect().top < innerHeight));
     // The shorter recovered row sorts into the folded rows. Keep it open, focused and in view.
     snapshot = { ...data, heartbeats: heartbeats.map((job) => ({ ...job, up: true, detail: 'OK' })) };
-    const recovered = page.locator('[id="check-job-工作 10"]');
+    const recovered = job;
     const held = () => recovered.evaluate((el) => document.activeElement === el &&
       el.getBoundingClientRect().top >= document.querySelector('.site-header').getBoundingClientRect().bottom &&
       el.getBoundingClientRect().bottom <= innerHeight);
