@@ -33,6 +33,26 @@ test('a clean exit while the rest of its project still runs is down', () => {
   }
 });
 
+test('a successful Compose one-off stays visible without masking a stopped service', () => {
+  const task = container('migrate', 'exited', 'app');
+  const projects = runningProjects([task, container('web', 'running', 'app')]);
+  const check = (exit = 0, policy = 'no', state = {}) =>
+    containerStatus(task, inspect(exit, policy, state), projects);
+  task.Labels['com.docker.compose.service'] = 'migrate';
+  for (const flag of [undefined, 'False', 'yes']) {
+    task.Labels['com.docker.compose.oneoff'] = flag;
+    assert.equal(check().up, false);
+  }
+  for (const flag of ['True', 'true']) {
+    task.Labels['com.docker.compose.oneoff'] = flag;
+    assert.equal(check().stopped, true);
+    assert.equal(check().up, true);
+    assert.equal(check(1).up, false);
+    assert.equal(check(0, 'unless-stopped').up, false);
+    assert.equal(check(0, 'no', { OOMKilled: true }).up, false);
+  }
+});
+
 test('a clean exit alone cannot excuse an unowned container with unknown or persistent restart policy', () => {
   const old = container('old', 'exited', null);
   assert.equal(containerStatus(old, inspect(0, 'no'), new Set()).stopped, true);

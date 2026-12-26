@@ -14,14 +14,16 @@ function unhealthy(container, inspect) {
   return container.Status?.includes('(unhealthy)') || inspect?.State?.Health?.Status === 'unhealthy';
 }
 
-// A live Compose project still needs its members even with restart: no.
-// Outside Compose, require an explicit no-restart policy.
+// In a live project, restart: no alone cannot distinguish a completed task
+// from a stopped long-running service. Compose marks one-off runs explicitly.
 export function isIntentionallyStopped(container, inspect, liveProjects) {
   if (container.State !== 'exited') return false;
   const state = inspect?.State;
   if (state?.ExitCode !== 0 || state.OOMKilled || state.Restarting || state.Error || unhealthy(container, inspect)) return false;
   const project = container.Labels?.[PROJECT_LABEL];
-  return project ? !liveProjects.has(project) : inspect.HostConfig?.RestartPolicy?.Name === 'no';
+  if (project && !liveProjects.has(project)) return true;
+  if (inspect.HostConfig?.RestartPolicy?.Name !== 'no') return false;
+  return !project || ['True', 'true'].includes(container.Labels['com.docker.compose.oneoff']);
 }
 
 export function containerStatus(container, inspect, liveProjects) {
