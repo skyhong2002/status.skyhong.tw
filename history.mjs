@@ -1,13 +1,27 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const HISTORY_BINS = 48;
 
-// Rolling 24-hour history, kept as raw {t, up} points per monitor for persistence,
+// Keep only a category or an HTTP status. Never persist a URL, response,
+// configured keyword or free-form error with a failed public probe.
+function failureKind(item) {
+  if (item.detail === 'Timed out') return 'timeout';
+  if (item.detail === 'DNS resolution failed') return 'dns';
+  if (item.detail === 'Unreachable') return 'unreachable';
+  // An HTTP error page usually lacks the keyword too. Keep the status as the cause.
+  if (!(item.statusCode >= 400) && /^(Missing|Unexpected) text: /.test(item.detail)) return 'content';
+  return Number.isInteger(item.statusCode) && item.statusCode >= 100 && item.statusCode <= 599
+    ? item.statusCode : 'unknown';
+}
+
+// Rolling 24-hour history, kept as individual points per monitor for persistence,
 // but published to the browser only as a fixed 48-bin summary: the raw form is
 // ~1,440 points per monitor and dwarfed the rest of the status payload.
 export function recordHistory(history, items, now = Date.now(), maxPoints = 24 * 60) {
   for (const item of items) {
     const points = history[item.id] || [];
-    points.push({ t: now, up: item.up });
+    const point = { t: now, up: item.up };
+    if (!item.up && item.url && 'statusCode' in item) point.kind = failureKind(item);
+    points.push(point);
     history[item.id] = points.filter((point) => point.t > now - DAY_MS).slice(-maxPoints);
   }
   return history;
@@ -37,6 +51,17 @@ export function summarizeHistory(history, now = Date.now(), bins = HISTORY_BINS)
       states[index] = point.up ? Math.max(states[index], 1) : 2;
     }
     summary[id] = { bars: states.join(''), uptime: (up / points.length) * 100, checks: points.length };
+    if (up === points.length) continue;
+    // Only describe the latest run of failed samples. The interval to the
+    // next passing probe is observable, the exact outage duration isn't.
+    const end = points.findLastIndex((point) => !point.up);
+    if (points[end].kind == null) continue;
+    let first = end;
+    while (first > 0 && !points[first - 1].up) first--;
+    summary[id].latestFailure = {
+      kind: points[end].kind, count: end - first + 1,
+      firstAt: points[first].t, lastAt: points[end].t, nextPassAt: points[end + 1]?.t ?? null,
+    };
   }
   return summary;
 }
