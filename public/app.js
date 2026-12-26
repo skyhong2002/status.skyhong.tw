@@ -1555,8 +1555,10 @@ function render(data) {
   if (!focused.isConnected && parent?.id) {
     // A member may have become a standalone incident since the last poll.
     const replacement = $(parent.id);
-    if (parent.matches('.alert-group') && !replacement) {
-      const members = focused.matches('a') ? [focused] : [...parent.querySelectorAll('a')];
+    if (parent.matches('.alert-group') && focused.matches('a')) {
+      restoreFocus(focused, $('attention'), -1);
+    } else if (parent.matches('.alert-group') && !replacement) {
+      const members = [...parent.querySelectorAll('a')];
       const destinations = new Set([...$('attention').querySelectorAll('a')].map((link) => link.href));
       const survivor = members.find((member) => destinations.has(member.href));
       if (survivor) restoreFocus(survivor, $('attention'), -1);

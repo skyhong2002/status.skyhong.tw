@@ -181,6 +181,13 @@ try {
     // A new failure joins the group, then one and finally two members recover.
     const member = page.locator('#attention a[href="#product-issue-6"]');
     await member.focus();
+    // This member changes error and leaves the original group, which stays open.
+    snapshot = { ...data, targets: failures.slice(5).map((item, index) => ({
+      ...item, detail: index === 1 ? 'HTTP 503' : 'F',
+    })) };
+    await page.evaluate(() => refresh());
+    assert.ok(await member.evaluate((el) => document.activeElement === el && !el.closest('details')));
+    assert.equal(await page.locator('#attention details[open] li').count(), 2);
     for (const others of [[5, 7], [7], []]) {
       snapshot = { ...data, targets: failures.map((item, i) => ({
         ...item, detail: 'F', up: i !== 6 && !others.includes(i),
