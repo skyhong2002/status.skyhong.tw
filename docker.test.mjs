@@ -22,20 +22,38 @@ test('a clean exit in a fully stopped Compose project is a deliberate stop', () 
 });
 
 test('a clean exit while the rest of its project still runs is down', () => {
-  const containers = [container('app-web', 'exited', 'app'), container('app-db', 'running', 'app')];
-  const item = containerStatus(containers[0], inspect(0, 'unless-stopped'), runningProjects(containers));
-  assert.equal(item.up, false);
-  assert.equal(item.stopped, undefined);
+  const web = container('app-web', 'exited', 'app');
+  for (const state of ['running', 'paused', 'restarting']) {
+    const projects = runningProjects([web, container('app-db', state, 'app')]);
+    for (const policy of ['no', 'unless-stopped']) {
+      const item = containerStatus(web, inspect(0, policy), projects);
+      assert.equal(item.up, false);
+      assert.equal(item.stopped, undefined);
+    }
+  }
+});
+
+test('a clean exit alone cannot excuse an unowned container with unknown or persistent restart policy', () => {
+  const old = container('old', 'exited', null);
+  assert.equal(containerStatus(old, inspect(0, 'no'), new Set()).stopped, true);
+  for (const policy of [undefined, 'unless-stopped']) {
+    assert.equal(containerStatus(old, inspect(0, policy), new Set()).up, false);
+  }
 });
 
 test('crashes, OOM kills and unknown exit codes stay down', () => {
   assert.equal(containerStatus(container('crash', 'exited', null, 'Exited (1) 1 minute ago'), inspect(1, 'no'), new Set()).up, false);
-  assert.equal(containerStatus(container('oom', 'exited', null), inspect(0, 'no', { OOMKilled: true }), new Set()).up, false);
+  for (const state of [{ OOMKilled: true }, { Restarting: true }, { Error: 'failed' }, { Health: { Status: 'unhealthy' } }]) {
+    assert.equal(containerStatus(container('db', 'exited', 'app'), inspect(0, 'no', state), new Set()).up, false);
+  }
   assert.equal(containerStatus(container('lost', 'exited', null), null, new Set()).up, false);
 });
 
 test('running containers keep their health and restart details', () => {
   assert.equal(containerStatus(container('web', 'running', 'app'), inspect(0, 'always'), new Set(['app'])).up, true);
+  for (const state of [{ Error: 'failed' }, { Health: { Status: 'unhealthy' } }]) {
+    assert.equal(containerStatus(container('web', 'running', 'app'), inspect(0, 'always', state), new Set(['app'])).up, false);
+  }
   const sick = containerStatus(container('web', 'running', 'app', 'Up 1 hour (unhealthy)'), { ...inspect(0, 'always'), RestartCount: 3 }, new Set(['app']));
   assert.equal(sick.up, false);
   assert.equal(sick.detail, 'Up 1 hour (unhealthy) · 3 restarts');
