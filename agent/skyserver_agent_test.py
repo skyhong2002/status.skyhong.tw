@@ -399,8 +399,11 @@ class BlogEdgeMonitoringTest(unittest.TestCase):
             with self.subTest(color=color):
                 state = self.state | {"active": color}
                 response.headers = {"X-Blog-Release": state["commit"], "X-Blog-Edge-Generation": "7"}
-                response.read.return_value = json.dumps({"ok": True, "port": port}).encode()
-                self.assertTrue(self.blog_probe(state)["up"])
+                # blog-observe-tw#17 uses the public slot name. Rollback builds
+                # identify the same gateway by port instead.
+                for identity in ({"slot": color}, {"port": port}):
+                    response.read.return_value = json.dumps({"ok": True, "service": "weblog.tw", **identity}).encode()
+                    self.assertTrue(self.blog_probe(state)["up"])
                 request = next(call.args[0] for call in build_opener.return_value.open.call_args_list
                                if call.args[0].full_url.endswith("/healthz")
                                and call.args[0].get_header("Host") == "weblog.tw")
@@ -408,20 +411,41 @@ class BlogEdgeMonitoringTest(unittest.TestCase):
 
         self.assertFalse(self.blog_probe(None)["up"])
         self.assertFalse(self.blog_probe(self.state)["up"])  # wrong gateway port
-        response.read.return_value = b'{"ok":true,"port":18175}'
+        response.read.return_value = b'{"ok":true,"service":"weblog.tw","slot":"green"}'
         for headers in ({}, response.headers | {"X-Blog-Edge-Generation": "6"},
                         response.headers | {"X-Blog-Release": "b" * 40}):
             response.headers = headers
             self.assertFalse(self.blog_probe(self.state)["up"])
         response.headers = {"X-Blog-Release": self.state["commit"], "X-Blog-Edge-Generation": "7"}
-        for body in (b"{", b'{"ok":false,"port":18175}'):
+        for body in (b"{", b'{"ok":false,"service":"weblog.tw","slot":"green"}'):
             response.read.return_value = body
             self.assertFalse(self.blog_probe(self.state)["up"])
+        response.read.return_value = b'{"ok":true,"service":"weblog.tw","slot":"green"}'
         for status in (308, 503):
             response.status = status
             self.assertFalse(self.blog_probe(self.state)["up"])
         build_opener.return_value.open.side_effect = OSError("edge unreachable")
         self.assertFalse(self.blog_probe(self.state)["up"])
+
+    def test_blog_health_rejects_ambiguous_or_unattributed_identity(self):
+        from skyserver_agent import BLOG_GATEWAY_PORTS, blog_edge_health_matches
+
+        headers = {"X-Blog-Release": self.state["commit"], "X-Blog-Edge-Generation": "7"}
+        base = {"ok": True, "service": "weblog.tw"}
+        port = BLOG_GATEWAY_PORTS["green"]
+        for fields in ('"slot":"blue","slot":"green"', f'"port":0,"port":{port}',
+                       '"service":"other","slot":"green"', '"ok":false,"slot":"green"'):
+            raw = '{' + fields + ',"ok":true,"service":"weblog.tw"}'
+            self.assertFalse(blog_edge_health_matches(self.state, headers, raw))
+        for identity in ({}, {"slot": "blue"}, {"port": BLOG_GATEWAY_PORTS["blue"]},
+                         {"slot": "blue", "port": port}, {"slot": "green", "port": port},
+                         {"slot": "green", "port": BLOG_GATEWAY_PORTS["blue"]},
+                         {"slot": None, "port": port}, {"port": str(port)}):
+            self.assertFalse(blog_edge_health_matches(self.state, headers, json.dumps(base | identity)))
+        for identity in ({"slot": "green"}, {"port": port}):
+            for missing in ({"ok": True}, {"service": "weblog.tw"}, {"ok": True, "service": "other"},
+                            {"ok": 1, "service": "weblog.tw"}):
+                self.assertFalse(blog_edge_health_matches(self.state, headers, json.dumps(missing | identity)))
 
     def blog_probe(self, state):
         from skyserver_agent import http_items

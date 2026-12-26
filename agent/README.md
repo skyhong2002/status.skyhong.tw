@@ -228,7 +228,9 @@ User timers include tag/blog, MyZilla and reporter/infovore monitors. Deliberate
 disabled tag-nearline-index and chumei-promo-files are excluded. HTTP checks use
 loopback addresses and explicit Host headers and do not follow redirects; only
 the documented traffic redirect is accepted. The blog probe checks the serving
-edge's health, gateway port, release and generation against its selection file.
+edge's service identity, selected slot, release and generation. Rollback
+builds can identify the slot by gateway port instead. A response with both
+identifiers fails even when they agree.
 Only a loaded standby may be inactive. Missing selection, failed units and
 mismatched responses remain failures. Host observer HTTP 503 and
 failed monitor jobs remain visible as real failures.

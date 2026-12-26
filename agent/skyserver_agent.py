@@ -133,17 +133,28 @@ def read_blog_edge_state(path=BLOG_EDGE_STATE_PATH):
 
 
 def blog_edge_health_matches(state, headers, raw):
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("Duplicate health field")
+        return fields
+
     if state is None or len(raw) > 65536:
         return False
     if (headers.get("X-Blog-Release") != state["commit"]
             or headers.get("X-Blog-Edge-Generation") != str(state["generation"])):
         return False
     try:
-        health = json.loads(raw)
+        health = json.loads(raw, object_pairs_hook=unique_fields)
     except (ValueError, RecursionError):
         return False
-    return (isinstance(health, dict) and health.get("ok") is True
-            and health.get("port") == BLOG_GATEWAY_PORTS[state["active"]])
+    if not isinstance(health, dict) or health.get("ok") is not True or health.get("service") != "weblog.tw":
+        return False
+    if "slot" in health:
+        return "port" not in health and health["slot"] == state["active"]
+    # Only rollback builds identify the serving gateway by port.
+    port = health.get("port")
+    return type(port) is int and port == BLOG_GATEWAY_PORTS[state["active"]]
 
 
 class NoRedirects(urllib.request.HTTPRedirectHandler):
