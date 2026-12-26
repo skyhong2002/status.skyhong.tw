@@ -40,3 +40,36 @@ test('summarizeHistory bins points into a compact 48-slot string with uptime', (
   assert.equal(summary.web.checks, 4);
   assert.equal(summary.web.uptime, 75);
 });
+
+test('public history describes the latest failed samples without retaining diagnostics', () => {
+  const now = Date.now();
+  const history = {};
+  const probe = { id: 'web', url: 'https://example.org/private', up: false, statusCode: 503, detail: 'private text' };
+  const record = (minutes, result) => recordHistory(history, [{ ...probe, ...result }], now - minutes * 60_000);
+  record(10, {});
+  record(9, { up: true });
+  record(4, {});
+  record(3, { statusCode: 200, detail: 'Missing text: private keyword' });
+  const result = () => summarizeHistory(history, now).web.latestFailure;
+  assert.deepEqual(result(), { firstAt: now - 240_000, lastAt: now - 180_000, nextPassAt: null, count: 2, kind: 'content' });
+  record(2.5, { statusCode: 502, detail: 'Missing text: private keyword' });
+  assert.equal(result().kind, 502, 'an HTTP error page also lacks the keyword');
+  record(2, { up: true });
+  assert.equal(result().nextPassAt, now - 120_000);
+  assert.doesNotMatch(JSON.stringify(history), /private/);
+  assert.equal(history.web[0].kind, 503);
+  for (const [detail, kind] of [['Timed out', 'timeout'], ['DNS resolution failed', 'dns'], ['Unreachable', 'unreachable'], ['other', 'unknown']]) {
+    record(1, { detail, statusCode: null });
+    assert.equal(result().kind, kind);
+  }
+});
+
+test('legacy samples and non-public failures do not claim a recorded cause', () => {
+  const now = Date.now();
+  const history = { legacy: [{ t: now - 60_000, up: false }] };
+  recordHistory(history, [{ id: 'remote', up: false, statusCode: 500 }], now);
+  for (const entry of Object.values(summarizeHistory(history, now))) {
+    assert.equal(entry.latestFailure, undefined);
+    assert.equal(entry.bars.at(-1), '2');
+  }
+});

@@ -79,12 +79,17 @@ test('stale telemetry collapses into one incident instead of a storm', () => {
   assert.deepEqual(failing(snapshot({ report: oldInference })), []);
 });
 
-test('usage at or above 90% or a reached limit is an incident', () => {
+test('high or exhausted quota is advisory while a mismatched account remains an incident', () => {
   const high = rawReport({ usage: { ...rawReport().usage, windows: [
     { id: 'primary', usedPercent: 91, windowMinutes: 10080 }, { id: 'secondary', usedPercent: 20, windowMinutes: 300 }] } });
-  assert.deepEqual(failing(snapshot({ report: high })), ['gateway:quota:primary']);
   const reached = rawReport({ usage: { ...rawReport().usage, limitReached: true } });
-  assert.deepEqual(failing(snapshot({ report: reached })), ['gateway:quota:primary']);
+  for (const report of [high, reached]) {
+    const result = snapshot({ report });
+    assert.deepEqual(failing(result), []);
+    const check = result.checks.find((item) => item.id === 'gateway:quota:primary');
+    assert.equal(check.advisory && check.warning, true);
+    assert.doesNotMatch(renderMetrics({ gateway: result }), /^sky_up.*id="gateway:quota:primary"/m);
+  }
   const otherAccount = rawReport({ usage: { ...rawReport().usage, accountMatches: false } });
   assert.deepEqual(failing(snapshot({ report: otherAccount })), ['gateway:quota-account']);
 });
