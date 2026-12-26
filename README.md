@@ -155,12 +155,23 @@ deployment. This setting does not cap application data or other services' logs.
 
 Standalone Docker containers are additionally inspected for restart count and OOM-kills, so a crash-looping or out-of-memory container is reported as down instead of appearing to run.
 
-## OmniObserve (removed)
+## OmniObserve
 
-The OmniObserve IIC host was retired on 2026-10-22 and its monitoring was removed
-from the dashboard on 2026-11-05: the `omni-*` targets, the `OmniObserve` section,
-the private SSH tunnel probe (`tunnel-probe.mjs`, `infra/omni-tunnel/`) and the
-remote-agent probe (`remote-probe.mjs`, `agent/omni_http_agent.py`). The former
-setup is in git history before that date. Old incident and uptime records are kept
-as they were.
+The dashboard checks the public home page, API health, ASR health and both Jitsi
+entry points over HTTPS through the Osaka relay. The daily encrypted offsite job
+reports `omniobserve-backup` after backup and retention succeed. Allow 24 hours
+plus two hours of grace for the 03:20–03:30 Asia/Taipei run.
 
+The existing sky-server status timer also reports `omni-probe`. The probe verifies
+the TLS certificate and response of each private web/API pair and the monitor's
+health endpoint over Tailscale. It also sends a public TURN Allocate request over
+TLS 443 and checks for a matching 401 challenge with a realm and nonce. Media
+transfer and authenticated allocations still require a separate call test.
+
+Install `agent/omni_probe.py` in `~/.local/lib/sky-status-agent/`. Set
+`OMNI_PRIVATE_IP` to the GPU host's verified tailnet IPv4 address in the private
+`~/.config/omni-probe.env`. Use `--check` with that variable exported to test
+without reporting. Install `agent/systemd/omni-probe.conf` under
+`~/.config/systemd/user/sky-status-agent.service.d/` and run
+`systemctl --user daemon-reload`. The existing agent environment supplies the
+ingest token. The former reverse SSH tunnel remains retired.
