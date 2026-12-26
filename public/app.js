@@ -1309,7 +1309,7 @@ function alertCard(group) {
   const section = navLinks.find((link) => link.hash === group.href)?.textContent;
   const since = sinceText(earliest(group.members));
   const sinceHtml = since ? `<span class="since num">${esc(since)}</span>` : '';
-  const id = `attention-group-${encodeURIComponent(JSON.stringify([group.href, ...group.members.map((member) => member.anchor || member.name)]))}`;
+  const id = `attention-group-${encodeURIComponent(JSON.stringify([group.href, group.detail]))}`;
   const names = group.members.map((member) => member.name);
   const sameTime = group.members.every((member) => sinceText(member.since) === since);
   const title = group.rank === RANK.product ? t('affected', names.length)
@@ -1529,7 +1529,8 @@ function renderNav(issues) {
 function render(data) {
   const focused = document.activeElement;
   const parent = focused.closest('#recoveries, .monitor, .alert-group, .row[id], .list, .attention-list, details[id]');
-  const clippedBefore = focused.matches('.row[id]') ? clipped(focused) : null;
+  const visibleJobIndex = focused.matches('#jobs-list > .row[id]') && clipped(focused) < focused.offsetHeight
+    ? [...$('jobs-list').children].indexOf(focused) : -1;
   const firstCheck = $('dashboard').hidden;
   const checkedAt = Date.parse(data.checkedAt || '');
   const checked = Number.isFinite(checkedAt) && checkedAt > 0;
@@ -1548,10 +1549,14 @@ function render(data) {
   renderAttention(issues);
   renderGlobal(data, remote, issues, ctx);
   renderNav(issues);
-  if (firstCheck && !$('dashboard').hidden) revealIncident(location.hash);
+  if (firstCheck && !$('dashboard').hidden) revealIncident(location.hash, { navigate: focused === document.body });
   else if (location.hash.startsWith('#check-')) markDestination();
   markSection();
-  if (!focused.isConnected && parent?.id) restoreFocus(focused, $(parent.id), clippedBefore);
+  if (!focused.isConnected && parent?.id) {
+    // A member may have become a standalone incident since the last poll.
+    const container = parent.matches('.alert-group') && focused.matches('a') ? $('attention') : $(parent.id);
+    restoreFocus(focused, container, visibleJobIndex);
+  }
 }
 
 // How much of an element is under the header or below the fold.
@@ -1592,15 +1597,15 @@ function fragmentTarget(hash) {
 }
 
 // Reveal folded rows before native anchor navigation, even on repeat clicks.
-function revealIncident(hash, beforeNavigation = false) {
+function revealIncident(hash, { beforeNavigation = false, navigate = true } = {}) {
   const target = fragmentTarget(hash);
   if (!target || !$('dashboard').contains(target)) return;
   unfold(target);
   const details = target.closest('details');
   if (details) details.open = true;
   if (target.closest('#gateway-checks')) focusGatewayGroup(target);
-  if (!beforeNavigation) {
-    markDestination();
+  if (!beforeNavigation) markDestination();
+  if (!beforeNavigation && navigate) {
     target.focus({ preventScroll: true });
     target.scrollIntoView({ behavior: 'instant' });
   }
@@ -1608,14 +1613,14 @@ function revealIncident(hash, beforeNavigation = false) {
 
 $('dashboard').addEventListener('click', (event) => {
   const link = event.target.closest('#attention a, #gateway-overview a[href^="#"]');
-  if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) revealIncident(link.hash, true);
+  if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) revealIncident(link.hash, { beforeNavigation: true });
 });
 window.addEventListener('hashchange', () => {
   if (location.hash.startsWith('#check-')) revealIncident(location.hash);
   else document.querySelector('.destination')?.remove();
 });
 
-function restoreFocus(previous, container, clippedBefore) {
+function restoreFocus(previous, container, visibleJobIndex) {
   if (!container) return;
   let next;
   if (previous.id === container.id) next = container;
@@ -1630,11 +1635,12 @@ function restoreFocus(previous, container, clippedBefore) {
     next = container.querySelector(previous.matches('.more') ? '.more' : previous.tagName);
   }
   if (!next) return;
+  if (next.matches('a') && next.closest('.alert-group')) next.closest('.alert-group').open = true;
   // A recovered row can sort into the folded part of its list.
   unfold(next);
   next.focus({ preventScroll: true });
   // Follow a focused row only when the new order moved it out of a view it was in.
-  if (clippedBefore != null && clippedBefore < next.offsetHeight && clipped(next) > clippedBefore) {
+  if (visibleJobIndex >= 0 && $('jobs-list').children[visibleJobIndex] !== next && clipped(next) > 0) {
     next.scrollIntoView({ block: 'center', behavior: 'instant' });
   }
 }

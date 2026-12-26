@@ -100,7 +100,12 @@ export async function createAlerter(options = {}) {
     return ok;
   }
 
-  async function evaluate(items) {
+  async function evaluate(items, relatedIds = []) {
+    // A related symptom is covered by another incident. End its independent
+    // episode without sending a recovery or rewriting incident history.
+    for (const id of relatedIds) {
+      if (state[id]) Object.assign(state[id], { failCount: 0, failingSince: null, alerted: false, downSince: null });
+    }
     for (const item of items) {
       const record = state[item.id] || { failCount: 0, alerted: false, downSince: null };
       record.name = item.name;

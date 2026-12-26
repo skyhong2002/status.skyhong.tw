@@ -178,6 +178,17 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement.tagName), 'SUMMARY');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('details[open] li').count(), 2);
+    // A new failure joins the group, then one and finally two members recover.
+    const member = page.locator('#attention a[href="#product-issue-6"]');
+    await member.focus();
+    for (const others of [[5, 7], [7], []]) {
+      snapshot = { ...data, targets: failures.map((item, i) => ({
+        ...item, detail: 'F', up: i !== 6 && !others.includes(i),
+      })) };
+      await page.evaluate(() => refresh());
+      assert.ok(await member.evaluate((el) => document.activeElement === el));
+      assert.equal(await page.locator('#attention details[open] li').count(), others.length ? others.length + 1 : 0);
+    }
     await update({ ...data, services: [], errors: ['Docker status temporarily unavailable'] });
     assert.equal(await page.textContent('#global-title'), 'Some monitoring data is unavailable');
     assert.equal(await page.textContent('#summary-docker + .tile-note'), 'Unknown');
@@ -236,7 +247,18 @@ try {
         el.getBoundingClientRect().top >= document.querySelector('.site-header').getBoundingClientRect().bottom &&
         el.getBoundingClientRect().bottom <= innerHeight), step);
     }
-    // Once it recovers it sorts back into the folded rows. Keep it open, focused and in view.
+    // A partially visible job grows without moving in the list. Polling must not recenter it.
+    const nearFold = await late.evaluate((el) => {
+      scrollBy({ top: el.getBoundingClientRect().top - innerHeight + 24, behavior: 'instant' });
+      return el.getBoundingClientRect().top;
+    });
+    snapshot = { ...data, heartbeats: heartbeats.map((job) => job.up ? job : {
+      ...job, detail: job.detail + ' additional context'.repeat(20),
+    }) };
+    await page.evaluate(() => refresh());
+    // Native scroll anchoring can change scrollY as the alert above grows.
+    assert.ok(Math.abs(await late.evaluate((el) => el.getBoundingClientRect().top) - nearFold) <= 1);
+    // The shorter recovered row sorts into the folded rows. Keep it open, focused and in view.
     snapshot = { ...data, heartbeats: heartbeats.map((job) => ({ ...job, up: true, detail: 'OK' })) };
     const recovered = page.locator('[id="check-job-工作 10"]');
     const held = () => recovered.evaluate((el) => document.activeElement === el &&
@@ -408,6 +430,19 @@ try {
     await page.reload();
     await page.waitForSelector('.monitor');
     assert.equal(await page.evaluate(() => scrollY > 0), true);
+    // A pending deep link must not take focus from a control the reader has chosen.
+    snapshot = { ...data, heartbeats: heartbeats.map((item) => ({ ...item, up: true })) };
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    await page.route('**/api/status', async (route) => {
+      await gate;
+      await route.fulfill({ json: snapshot });
+    }, { times: 1 });
+    await page.goto('https://status.test/?slow#' + encodeURIComponent('check-job-工作 10'), { waitUntil: 'domcontentloaded' });
+    await page.locator('#theme-toggle').focus();
+    release();
+    await recovered.waitFor({ state: 'visible' });
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.id, scrollY]), ['theme-toggle', 0]);
     assert.deepEqual(errors, []);
     await page.close();
     console.log('Dashboard checks passed at', width);
