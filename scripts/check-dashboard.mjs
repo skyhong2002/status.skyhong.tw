@@ -100,6 +100,21 @@ try {
     assert.equal(await page.textContent('#remote-total'), '1/1');
     await page.clock.setFixedTime(now);
     assert.equal(await page.textContent('#global-title'), 'Unable to refresh status');
+    const incident = { ...data, targets: [{ ...target, up: false, statusCode: 502, detail: 'Bad Gateway' }] };
+    const review = page.locator('#review-issues');
+    for (const last of [null, { ...incident, checkedAt: new Date(now - 240_000).toISOString() }]) {
+      await update(incident);
+      assert.equal(await review.textContent(), 'Review active issues');
+      await update(last);
+      assert.equal(await review.textContent(), 'Review last known issues');
+      await page.click('#lang-toggle');
+      assert.equal(await review.textContent(), '查看上次待處理項目');
+      await page.click('#lang-toggle');
+      await review.press('Enter');
+      assert.equal(await page.evaluate(() => location.hash), '#attention-section');
+    }
+    await update(data);
+    await update(null);
     assert.equal(await page.getAttribute('#summary', 'aria-describedby'), 'state-time');
     assert.equal(await page.locator('#products .snapshot-tag:visible').count(), 1);
     assert.doesNotMatch(await page.textContent('.monitor .pill'), /Last known/);
@@ -220,6 +235,23 @@ try {
         el.getBoundingClientRect().top >= document.querySelector('.site-header').getBoundingClientRect().bottom &&
         el.getBoundingClientRect().bottom <= innerHeight), step);
     }
+    // Once it recovers it sorts back into the folded rows. Keep it open, focused and in view.
+    snapshot = { ...data, heartbeats: heartbeats.map((job) => ({ ...job, up: true, detail: 'OK' })) };
+    const recovered = page.locator('[id="check-job-工作 10"]');
+    const held = () => recovered.evaluate((el) => document.activeElement === el &&
+      el.getBoundingClientRect().top >= document.querySelector('.site-header').getBoundingClientRect().bottom &&
+      el.getBoundingClientRect().bottom <= innerHeight);
+    await page.evaluate(() => refresh());
+    assert.ok(await held(), 'recovered');
+    assert.equal(await page.locator('#jobs-list .row:visible').count(), 12);
+    // Later polls leave the reader's scroll position and any focus they moved alone.
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await page.evaluate(() => refresh());
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    assert.ok(await recovered.evaluate((el) => el === document.activeElement));
+    await page.locator('#refresh').focus();
+    await page.evaluate(() => refresh());
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.id, scrollY]), ['refresh', 0]);
     await page.click('#docker-list .more');
     await page.locator('.history-toggle').press('Enter');
     await update({ ...data, targets: [{ ...target, up: false, detail: 'Timeout' }], uptime: { demo: { d30: { uptime: 100 } } } });
@@ -284,6 +316,28 @@ try {
     assert.match(await page.textContent('#attention'), /接近上限/);
     assert.doesNotMatch(await page.textContent('#attention'), /故障/);
     assert.match(await page.textContent('#gateway-failures'), /93%/);
+    // The reading is still current, but its reset time has passed.
+    const resetAt = (offset) => ({ ...data, gateway: {
+      hosts: [{ ...host, checks: [probe] }], checks: [probe, { ...shared, detail: '100% used' }],
+      usage: { fresh: true, checkedAt: new Date(now - 720_000).toISOString(), windows: [
+        { id: 'weekly', windowMinutes: 300, usedPercent: 100, resetsAt: new Date(now + offset).toISOString() }] },
+    } });
+    for (const id of ['#attention', '#gateway-usage']) {
+      await update(resetAt(-120_000));
+      assert.match(await page.textContent(id), /額度已用盡.*原訂 週五 11:58 重置 · 等待新讀數/s);
+      assert.doesNotMatch(await page.textContent(id), /分鐘後/);
+      await update(resetAt(20_000));
+      assert.match(await page.textContent(id), /重置 · 1 分鐘後/);
+    }
+    await page.click('#lang-toggle');
+    await update(resetAt(-120_000));
+    assert.match(await page.textContent('#attention'), /Quota exhausted.*Reset was due Fri 11:58 · awaiting a new reading/s);
+    await page.click('#lang-toggle');
+    await update({ ...data, gateway: {
+      hosts: [{ ...host, checks: [probe] }, { name: 'Retired', enabled: false, checks: [] }],
+      checks: [probe, shared],
+      usage: { fresh: true, checkedAt: data.checkedAt, windows: [{ id: 'weekly', windowMinutes: 10080, usedPercent: 93 }] },
+    } });
     const source = page.locator('#gateway-usage-source');
     await source.locator('summary').press('Enter');
     assert.match(await source.innerText(), /7%/);
@@ -352,6 +406,20 @@ try {
   assert.match(text, /01:30 EDT–01:00 EST/);
   const samples = await dst.evaluate(() => sampleRange(Date.parse('2026-11-01T05:58:00Z'), Date.parse('2026-11-01T06:02:00Z')));
   assert.match(samples, /01:58 EDT–01:02 EST/);
+  // Both failures precede the clock change and only the next pass follows it.
+  const run = (first, last, pass) => dst.evaluate((times) => {
+    const [firstAt, lastAt, nextPassAt] = times.map((at) => at && Date.parse('2026-' + at + ':00Z'));
+    const failure = { kind: 502, count: 2, firstAt, lastAt, nextPassAt };
+    renderRecoveries({ targets: [{ id: 'demo', name: 'Demo', up: true }], history24h: { demo: { bars: '1'.repeat(47) + '2', latestFailure: failure } } },
+      { checked: true, anchor: nextPassAt || lastAt });
+    return [failureTimes(failure, dateTime).filter(Boolean).join(' | '), failureSummary({ bars: ['down'], latestFailure: failure }), document.querySelector('#recoveries').textContent];
+  }, [first, last, pass]);
+  await dst.evaluate(() => { failed = false; });
+  for (const text of (await run('11-01T05:58', '11-01T05:59', '11-01T06:00'))) assert.match(text, /01:58–01:59 EDT.*01:00 EST/s);
+  for (const text of (await run('11-01T05:59', '11-01T05:59', '11-01T06:00'))) assert.match(text, /01:59 EDT.*01:00 EST/s);
+  for (const text of (await run('11-01T05:59', '11-01T06:00', '11-01T06:01'))) assert.match(text, /01:59 EDT–01:00 EST.*01:01 EST/s);
+  for (const text of (await run('03-08T06:58', '03-08T06:59', '03-08T07:00'))) assert.match(text, /01:58–01:59 EST.*03:00 EDT/s);
+  for (const text of (await run('11-13T05:58', '11-13T05:59', '11-13T06:00'))) assert.doesNotMatch(text, /E[SD]T/);
   await dst.close();
   console.log('Daylight saving transition passed');
 } finally {

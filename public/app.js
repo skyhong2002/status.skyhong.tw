@@ -52,7 +52,7 @@ const STRINGS = {
     incomplete: '部分監控資料無法取得', collector: 'Docker 狀態暫時無法取得。', noMonitors: '暫無監控資料',
     missingDetail: '檢查已完成，尚無可顯示的監控項目。', attentionOnly: '有項目需要留意', ends: (date) => '預計結束時間 ' + date,
     availability: '可用率', history: '查看可用率與異常時段', gaps: '未記錄到故障或資料缺口。', fewer: '收合清單',
-    issues: '查看待處理項目', expiresSoon: '不到 24 小時',
+    issues: '查看待處理項目', lastIssues: '查看上次待處理項目', expiresSoon: '不到 24 小時',
     tilePublic: '公開端點', tileDocker: 'Docker 服務', tileRemote: '遠端檢查', tileGateway: 'AI 閘道',
     attentionEyebrow: '待處理', attentionTitle: '需要注意',
     productsEyebrow: '外部探測', productsTitle: '產品與服務',
@@ -123,7 +123,7 @@ const STRINGS = {
     gatewayUncounted: (hosts) => `${hosts} 的主機遙測中斷，部分由代理程式回報的檢查暫不計入總數。`,
     hostDrift: '設定不一致',
     policy: (rev) => `政策 ${rev}`, policyUnknown: '政策未知', hostCount: (n) => `${n} 台主機`, onePerHost: '每台主機一個閘道',
-    resets: (date, until) => `${date} 重置 · ${until}`,
+    resets: (date, until) => `${date} 重置 · ${until}`, resetDue: (date) => `原訂 ${date} 重置 · 等待新讀數`,
     usageRead: (ago) => `${ago}讀取。`, usageNever: '尚未讀取用量。', telemetryStale: '遙測資料過時 · ', limitReached: '來源回報此帳號已達用量上限，未標明是哪個視窗。',
     gatewayFailing: (n) => `未通過 ${n} 項`, gatewayWatch: (n) => `需留意 ${n} 項`, quotaWatch: '需留意',
     gatewayScopeOnly: (group, n) => `只顯示「${group}」${n} 項`, gatewayScopeAll: (n) => `目前顯示全部 ${n} 項`,
@@ -180,7 +180,7 @@ const STRINGS = {
     incomplete: 'Some monitoring data is unavailable', collector: 'Docker status is temporarily unavailable.', noMonitors: 'No monitoring data',
     missingDetail: 'The check finished with no monitors to display.', attentionOnly: 'Items need attention', ends: (date) => 'Scheduled end: ' + date,
     availability: 'Uptime', history: 'View uptime and affected intervals', gaps: 'No recorded failures or gaps.', fewer: 'Show fewer',
-    issues: 'Review active issues', expiresSoon: 'Under 24 h',
+    issues: 'Review active issues', lastIssues: 'Review last known issues', expiresSoon: 'Under 24 h',
     tilePublic: 'Public endpoints', tileDocker: 'Docker services', tileRemote: 'Remote checks', tileGateway: 'AI gateway',
     attentionEyebrow: 'Attention', attentionTitle: 'Needs attention',
     productsEyebrow: 'External probes', productsTitle: 'Products and services',
@@ -243,7 +243,7 @@ const STRINGS = {
     gatewayUncounted: (hosts) => `Host telemetry is down for ${hosts}. Some agent-reported checks are left out of the total for now.`,
     hostDrift: 'Config drift',
     policy: (rev) => `Policy ${rev}`, policyUnknown: 'Policy unknown', hostCount: (n) => `${n} ${n === 1 ? 'host' : 'hosts'}`, onePerHost: 'one gateway per host',
-    resets: (date, until) => `Resets ${date} · ${until}`,
+    resets: (date, until) => `Resets ${date} · ${until}`, resetDue: (date) => `Reset was due ${date} · awaiting a new reading`,
     usageRead: (ago) => `Read ${ago}.`, usageNever: 'Usage has not been read yet.', telemetryStale: 'Telemetry stale · ', limitReached: 'The source reports that this account has reached its usage limit, without saying which window.',
     gatewayFailing: (n) => `${n} ${n === 1 ? 'check' : 'checks'} not passing`, gatewayWatch: (n) => `${n} to watch`, quotaWatch: 'Worth watching',
     gatewayScopeOnly: (group, n) => `Showing only “${group}” (${n})`, gatewayScopeAll: (n) => `Showing all ${n} checks`,
@@ -332,7 +332,7 @@ function until(at) {
   const ms = Date.parse(at || '') - Date.now();
   if (!Number.isFinite(ms)) return '';
   const hours = Math.max(0, ms / HOUR);
-  return hours >= 24 ? t('inDays', Math.floor(hours / 24), Math.round(hours % 24)) : hours >= 1 ? t('inHours', hours.toFixed(1)) : t('inMinutes', Math.round(hours * 60));
+  return hours >= 24 ? t('inDays', Math.floor(hours / 24), Math.round(hours % 24)) : hours >= 1 ? t('inHours', hours.toFixed(1)) : t('inMinutes', Math.max(1, Math.round(hours * 60)));
 }
 
 function duration(ms) {
@@ -434,13 +434,15 @@ function failingSince(id, history, anchor) {
   return { at: anchor - 24 * HOUR + index * BIN_MS, whole: index === 0 };
 }
 
+function zoneName(at) {
+  return new Intl.DateTimeFormat(locale(), { timeZoneName: 'short' }).formatToParts(at).find((part) => part.type === 'timeZoneName').value;
+}
+
 function intervalLabel(from, to, format = timeOfDay, showZone = false) {
   // During a daylight-saving transition the two local times can run backwards.
   const transition = new Date(from).getTimezoneOffset() !== new Date(to).getTimezoneOffset();
   if (!transition && !showZone) return `${format(from)}${format === timeOfDay ? '–' : ' – '}${format(to)}`;
-  const formatter = new Intl.DateTimeFormat(locale(), { timeZoneName: 'short' });
-  const zone = (at) => formatter.formatToParts(at).find((part) => part.type === 'timeZoneName').value;
-  return `${format(from)}${transition ? ' ' + zone(from) : ''}–${format(to)} ${zone(to)}`;
+  return `${format(from)}${transition ? ' ' + zoneName(from) : ''}–${format(to)} ${zoneName(to)}`;
 }
 
 function sinceText(since) {
@@ -467,12 +469,20 @@ function chartTime(at) {
   return new Date(at).toLocaleString(locale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
-function sampleRange(first, last) {
-  if (first === last) return chartTime(first);
+function sampleRange(first, last, showZone = false) {
+  if (first === last) return chartTime(first) + (showZone ? ` ${zoneName(first)}` : '');
   const sameDay = new Date(first).toDateString() === new Date(last).toDateString();
-  if (!sameDay) return intervalLabel(first, last, chartTime);
+  if (!sameDay) return intervalLabel(first, last, chartTime, showZone);
   const day = new Date(first).toLocaleDateString(locale(), { month: 'numeric', day: 'numeric' });
-  return `${day} ${intervalLabel(first, last)}`;
+  return `${day} ${intervalLabel(first, last, timeOfDay, showZone)}`;
+}
+
+// The clocks can change between the last failure and the next pass, so name the zones for the whole run.
+function failureTimes(run, format) {
+  const offset = (at) => new Date(at).getTimezoneOffset();
+  const pass = run.nextPassAt;
+  const showZone = offset(run.firstAt) !== offset(pass || run.lastAt) || offset(run.lastAt) !== offset(pass || run.lastAt);
+  return [sampleRange(run.firstAt, run.lastAt, showZone), pass && t('nextPass', format(pass) + (showZone ? ` ${zoneName(pass)}` : ''))];
 }
 
 function historyControl(sla, anchor, name, id) {
@@ -550,8 +560,8 @@ function failureSummary(sla) {
   const run = sla.latestFailure;
   if (!run) return `<p class="failure-note">${esc(t('previousFailure'))}</p>`;
   const kind = Number.isInteger(run.kind) ? `HTTP ${run.kind}` : t(run.kind || 'unknown');
-  const range = `${t('sampleTime')} · ${sampleRange(run.firstAt, run.lastAt)}`;
-  const parts = [range, t('failedRun', run.count), `${t('cause')} · ${kind}`, run.nextPassAt && t('nextPass', dateTime(run.nextPassAt))];
+  const [range, nextPass] = failureTimes(run, dateTime);
+  const parts = [`${t('sampleTime')} · ${range}`, t('failedRun', run.count), `${t('cause')} · ${kind}`, nextPass];
   return `<div class="failure-run"><strong>${esc(t('lastFailure'))}</strong>${parts.filter(Boolean).map((part) => `<span>${esc(part)}</span>`).join('')}</div>`;
 }
 
@@ -613,7 +623,7 @@ function renderRecoveries(data, ctx) {
     const { bars, latestFailure: run } = data.history24h[target.id];
     const start = ctx.anchor - 24 * HOUR + bars.lastIndexOf('2') * BIN_MS;
     const range = run?.nextPassAt
-      ? `${t('sampleTime')} · ${sampleRange(run.firstAt, run.lastAt)} · ${t('nextPass', chartTime(run.nextPassAt))}`
+      ? `${t('sampleTime')} · ${failureTimes(run, chartTime).join(' · ')}`
       : `${t('failedInterval')} · ${sampleRange(start, start + BIN_MS)}`;
     return `<button type="button" data-key="${esc(target.id)}"><b>${esc(target.name)}</b><span class="num">${esc(range)}</span><span>${esc(t('recoveryAction'))} ›</span></button>`;
   }).join('');
@@ -885,7 +895,10 @@ function windowLabel(window) {
 }
 
 function windowReset(window) {
-  return window.resetsAt ? t('resets', new Date(window.resetsAt).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }), until(window.resetsAt)) : '';
+  if (!window.resetsAt) return '';
+  const date = new Date(window.resetsAt).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  // Usage is read less often than it resets. A passed reset time doesn't show what is available now.
+  return Date.parse(window.resetsAt) <= Date.now() ? t('resetDue', date) : t('resets', date, until(window.resetsAt));
 }
 
 // Matches QUOTA_WARN_PERCENT in gateway.mjs, where a quota check stops passing.
@@ -1472,6 +1485,7 @@ function renderGlobal(data, remote, issues, ctx) {
   $('dashboard').hidden = !ctx.checked;
   document.querySelector('.site-nav').hidden = !ctx.checked;
   $('review-issues').hidden = !issues.length || !ctx.checked;
+  $('review-issues').textContent = t(historical ? 'lastIssues' : 'issues');
   const gatewayChecks = data.gateway?.checks || [];
   tile('public', { up: data.targets.filter((item) => item.up).length, total: data.targets.length, slow, tls: Boolean(expired.length) });
   tile('docker', { up: data.services.filter((item) => item.up).length, total: data.services.length, missing: Boolean(data.errors?.length) });
@@ -1514,6 +1528,7 @@ function renderNav(issues) {
 function render(data) {
   const focused = document.activeElement;
   const parent = focused.closest('#recoveries, .monitor, .alert-group, .row[id], .list, .attention-list, details[id]');
+  const clippedBefore = focused.matches('.row[id]') ? clipped(focused) : null;
   const firstCheck = $('dashboard').hidden;
   const checkedAt = Date.parse(data.checkedAt || '');
   const checked = Number.isFinite(checkedAt) && checkedAt > 0;
@@ -1535,7 +1550,18 @@ function render(data) {
   if (firstCheck && !$('dashboard').hidden) revealIncident(location.hash);
   else if (location.hash.startsWith('#check-')) markDestination();
   markSection();
-  if (!focused.isConnected && parent?.id) restoreFocus(focused, $(parent.id));
+  if (!focused.isConnected && parent?.id) restoreFocus(focused, $(parent.id), clippedBefore);
+}
+
+// How much of an element is under the header or below the fold.
+function clipped(element) {
+  const { top, bottom } = element.getBoundingClientRect();
+  return Math.max(0, document.querySelector('.site-header').getBoundingClientRect().bottom - top, bottom - innerHeight);
+}
+
+function unfold(target) {
+  const folded = target.closest('[data-extra][hidden]');
+  if (folded) setListExpanded(folded.parentElement, true);
 }
 
 // Repeat the panel and group names when they would otherwise be above the viewport.
@@ -1568,8 +1594,7 @@ function fragmentTarget(hash) {
 function revealIncident(hash, beforeNavigation = false) {
   const target = fragmentTarget(hash);
   if (!target || !$('dashboard').contains(target)) return;
-  const folded = target.closest('[data-extra][hidden]');
-  if (folded) setListExpanded(folded.parentElement, true);
+  unfold(target);
   const details = target.closest('details');
   if (details) details.open = true;
   if (target.closest('#gateway-checks')) focusGatewayGroup(target);
@@ -1589,7 +1614,7 @@ window.addEventListener('hashchange', () => {
   else document.querySelector('.destination')?.remove();
 });
 
-function restoreFocus(previous, container) {
+function restoreFocus(previous, container, clippedBefore) {
   if (!container) return;
   let next;
   if (previous.id === container.id) next = container;
@@ -1603,7 +1628,14 @@ function restoreFocus(previous, container) {
   } else {
     next = container.querySelector(previous.matches('.more') ? '.more' : previous.tagName);
   }
-  next?.focus({ preventScroll: true });
+  if (!next) return;
+  // A recovered row can sort into the folded part of its list.
+  unfold(next);
+  next.focus({ preventScroll: true });
+  // Follow a focused row only when the new order moved it out of a view it was in.
+  if (clippedBefore != null && clippedBefore < next.offsetHeight && clipped(next) > clippedBefore) {
+    next.scrollIntoView({ block: 'center', behavior: 'instant' });
+  }
 }
 
 function showStatus() {
