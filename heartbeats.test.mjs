@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHeartbeats, heartbeatStatus } from './heartbeats.mjs';
@@ -32,4 +32,15 @@ test('records configured heartbeats and persists their last ping', async () => {
 
   const restarted = await createHeartbeats({ dataDir, config: [entry] });
   assert.equal(restarted.items()[0].up, true);
+});
+
+test('simultaneous heartbeats all succeed and survive a restart', async (t) => {
+  const dataDir = temporaryDataDir();
+  t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+  const config = Array.from({ length: 12 }, (_, i) => ({ ...entry, id: 'job-' + i }));
+  const heartbeats = await createHeartbeats({ dataDir, config });
+  const results = await Promise.allSettled(config.map(({ id }) => heartbeats.record(id)));
+  for (const result of results) assert.deepEqual(result, { status: 'fulfilled', value: true });
+  const restarted = await createHeartbeats({ dataDir, config });
+  assert.deepEqual(restarted.items().filter((item) => !item.up), []);
 });
