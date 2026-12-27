@@ -1,27 +1,29 @@
 const PROJECT_LABEL = 'com.docker.compose.project';
 
-// Compose projects with at least one running container. A clean exit in a
-// project that is otherwise still running is a real failure; a project whose
-// containers all stopped was shut down on purpose.
+// Paused and restarting peers also rule out a fully stopped stack.
 export function runningProjects(containers) {
   const projects = new Set();
   for (const container of containers || []) {
     const project = container.Labels?.[PROJECT_LABEL];
-    if (project && container.State === 'running') projects.add(project);
+    if (project && ['running', 'paused', 'restarting'].includes(container.State)) projects.add(project);
   }
   return projects;
 }
 
-// A container that exited cleanly (code 0) was stopped deliberately when it
-// either never asked to be restarted or its whole Compose project is down.
-// Such leftovers are shown as "Stopped" and never count as an outage.
+function unhealthy(container, inspect) {
+  return container.Status?.includes('(unhealthy)') || inspect?.State?.Health?.Status === 'unhealthy';
+}
+
+// In a live project, restart: no alone cannot distinguish a completed task
+// from a stopped long-running service. Compose marks one-off runs explicitly.
 export function isIntentionallyStopped(container, inspect, liveProjects) {
   if (container.State !== 'exited') return false;
-  if (inspect?.State?.ExitCode !== 0 || inspect?.State?.OOMKilled) return false;
-  const policy = inspect?.HostConfig?.RestartPolicy?.Name || 'no';
-  if (policy === 'no') return true;
+  const state = inspect?.State;
+  if (state?.ExitCode !== 0 || state.OOMKilled || state.Restarting || state.Error || unhealthy(container, inspect)) return false;
   const project = container.Labels?.[PROJECT_LABEL];
-  return Boolean(project) && !liveProjects.has(project);
+  if (project && !liveProjects.has(project)) return true;
+  if (inspect.HostConfig?.RestartPolicy?.Name !== 'no') return false;
+  return !project || ['True', 'true'].includes(container.Labels['com.docker.compose.oneoff']);
 }
 
 export function containerStatus(container, inspect, liveProjects) {
@@ -29,14 +31,16 @@ export function containerStatus(container, inspect, liveProjects) {
   const restarts = inspect?.RestartCount ?? 0;
   const oomKilled = Boolean(inspect?.State?.OOMKilled);
   const restarting = Boolean(inspect?.State?.Restarting) || container.State === 'restarting';
-  const unhealthy = Boolean(container.Status?.includes('(unhealthy)'));
   let detail = container.Status || container.State;
   if (isIntentionallyStopped(container, inspect, liveProjects)) {
     return { id: container.Id, name, kind: 'Container', up: true, stopped: true, detail: `Stopped · ${detail}` };
   }
-  const up = container.State === 'running' && !unhealthy && !restarting && !oomKilled;
+  const sick = unhealthy(container, inspect);
+  const up = container.State === 'running' && !sick && !restarting && !oomKilled && !inspect?.State?.Error;
   if (oomKilled) detail = `OOMKilled · ${detail}`;
   else if (restarting) detail = `Restarting · ${detail}`;
+  else if (inspect?.State?.Error) detail = `Container error · ${detail}`;
+  else if (sick && !detail.includes('(unhealthy)')) detail = `Unhealthy · ${detail}`;
   if (restarts > 0) detail += ` · ${restarts} restarts`;
   return { id: container.Id, name, kind: 'Container', up, detail };
 }
