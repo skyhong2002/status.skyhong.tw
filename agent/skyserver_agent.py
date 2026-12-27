@@ -10,8 +10,10 @@ Configuration comes from the private user EnvironmentFile:
 """
 
 import fnmatch
+import http.client
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -26,6 +28,11 @@ AGENT_ID = "sky-server"
 USER_AGENT = f"sky-status-agent/1.0 (+{socket.gethostname()})"
 JOB_STATE_PATH = Path(os.environ.get("STATE_DIRECTORY", str(Path.home() / ".local/state/sky-status-agent"))) / "systemd-jobs.json"
 COMMAND_TIMEOUT_SECONDS = 20
+JOURNAL_TIMEOUT_SECONDS = 1
+# systemd start-job completion messages, emitted for successful and failed jobs.
+UNIT_STARTED_MESSAGE_ID = "39f53479d3a045ac8e11786248231fbf"
+UNIT_FAILED_MESSAGE_ID = "be02cf6855d2428ba40df7e9d022f03d"
+RUNNING_JOB_STATES = ("activating", "active", "reloading")
 CHUMEI_PIPELINE_STATE_PATH = Path("/srv/chumei/state/pipeline.json")
 # The pipeline runs every three hours; allow an hour for a delayed/long run.
 CHUMEI_PIPELINE_MAX_AGE_SECONDS = 4 * 60 * 60
@@ -79,18 +86,23 @@ USER_TIMERS = [(name, name, name) for name in (
     "blog-observe-active-favicons", "myzilla-digest", "myzilla-health-monitor",
     "reporter-health-monitor", "infovore-health-monitor")]
 # Disabled tag-nearline-index has intentionally never been scheduled.
+BLOG_EDGE_STATE_PATH = Path.home() / ".local/share/blog-observe/edge/active.json"
+BLOG_GATEWAY_PORTS = {"blue": 18174, "green": 18175}
+BLOG_SLOT_UNITS = {
+    f"blog-observe-{role}@{color}.service": color
+    for role in ("gateway", "web") for color in BLOG_GATEWAY_PORTS
+}
 USER_SERVICES = [name + ".service" for name in (
     "tag-analysis", "tag-web", "tag-worker", "tag-nearline-operations",
     "tag-telegram-artifacts-preview", "blog-observe-edge", "blog-observe-worker",
-    "blog-observe-gateway@blue", "blog-observe-gateway@green",
-    "blog-observe-web@blue", "blog-observe-web@green",
+    *(unit.removesuffix(".service") for unit in BLOG_SLOT_UNITS),
     "traffic-observe-web", "traffic-observe-worker", "host-observer", "weblog-cloudflared")]
 SYSTEM_SERVICES = ["cloudflared-sky-server.service"]
 HTTP_CHECKS = [
     ("tag-http", "http://127.0.0.1:18130/", None, (200,)),
     ("site-http", "http://127.0.0.1:18150/", None, (200,)),
     ("weblog-http", "http://127.0.0.1:18160/", None, (200,)),
-    ("blog-http", "http://127.0.0.1:18172/", None, (200, 308)),
+    ("blog-http", "http://127.0.0.1:18160/healthz", "weblog.tw", (200,)),
     ("traffic-http", "http://127.0.0.1:18150/", "traffic.observe.tw", (308,)),
     ("urtube-http", "http://127.0.0.1/healthz", "urtube.observe.tw", (200,)),
     ("rsshub-http", "http://127.0.0.1/healthz", "rss.observe.tw", (200,)),
@@ -98,41 +110,95 @@ HTTP_CHECKS = [
     ("host-observer-http", "http://127.0.0.1:19120/health", None, (200,)),
 ]
 
+
+def read_blog_edge_state(path=BLOG_EDGE_STATE_PATH):
+    """Read the operator selection shared with the serving edge."""
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(4097)
+        if len(raw) > 4096:
+            return None
+        state = json.loads(raw)
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(state, dict) or state.keys() != {"active", "generation", "commit"}:
+        return None
+    if state["active"] not in ("blue", "green"):
+        return None
+    if type(state["generation"]) is not int or not 1 <= state["generation"] < 2**53:
+        return None
+    if not isinstance(state["commit"], str) or not re.fullmatch(r"[a-f0-9]{40}", state["commit"]):
+        return None
+    return state
+
+
+def blog_edge_health_matches(state, headers, raw):
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("Duplicate health field")
+        return fields
+
+    if state is None or len(raw) > 65536:
+        return False
+    if (headers.get("X-Blog-Release") != state["commit"]
+            or headers.get("X-Blog-Edge-Generation") != str(state["generation"])):
+        return False
+    try:
+        health = json.loads(raw, object_pairs_hook=unique_fields)
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(health, dict) or health.get("ok") is not True or health.get("service") != "weblog.tw":
+        return False
+    if "slot" in health:
+        return "port" not in health and health["slot"] == state["active"]
+    # Only rollback builds identify the serving gateway by port.
+    port = health.get("port")
+    return type(port) is int and port == BLOG_GATEWAY_PORTS[state["active"]]
+
+
 class NoRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, response, code, message, headers, new_url):
         return None
 
 
-def http_items():
+def http_items(blog_state=None):
     opener = urllib.request.build_opener(NoRedirects())
     items = []
     for identifier, url, host, accepted in HTTP_CHECKS:
         raw = b''
+        blog_matches = False
         request = urllib.request.Request(url, headers={"Host": host} if host else {})
         try:
             with opener.open(request, timeout=5) as response:
                 code = response.status
                 if identifier == 'host-observer-http':
                     raw = response.read(65537)
+                elif identifier == "blog-http" and code in accepted:
+                    blog_matches = blog_edge_health_matches(blog_state, response.headers, response.read(65537))
         except urllib.error.HTTPError as error:
             code = error.code
             try:
                 if identifier == 'host-observer-http':
                     raw = error.read(65537)
-            except OSError:
+            except (OSError, http.client.HTTPException):
                 raw = b''
             finally:
                 error.close()
-        except (OSError, urllib.error.URLError):
+        except (OSError, http.client.HTTPException):
             code = 0
-        items.append(dict(id=identifier, name=identifier, kind="HTTP endpoint",
-                          up=observer_up(code, raw) if identifier == 'host-observer-http' else code in accepted,
-                          detail=observer_detail(code, raw) if identifier == 'host-observer-http'
-                          else f"HTTP {code}" if code else "Endpoint unavailable"))
+        up = code in accepted
+        detail = f"HTTP {code}" if code else "Endpoint unavailable"
+        if identifier == "host-observer-http":
+            up, detail = observer_up(code, raw), observer_detail(code, raw)
+        elif identifier == "blog-http" and up and not blog_matches:
+            up = False
+            detail = "Blog edge selection unavailable" if blog_state is None else "Blog edge health or release mismatch"
+        items.append(dict(id=identifier, name=identifier, kind="HTTP endpoint", up=up, detail=detail))
     return items
 
 
-def extra_items(docker_output, system_output, user_output, job_state):
+def extra_items(docker_output, system_output, user_output, job_state, blog_state=None):
     states = parse_docker_states(docker_output)
     items = []
     for identifier, pattern in CONTAINER_PATTERNS:
@@ -158,26 +224,35 @@ def extra_items(docker_output, system_output, user_output, job_state):
     for unit in SYSTEM_SERVICES + USER_SERVICES:
         properties = (system if unit in SYSTEM_SERVICES else user).get(unit, {})
         up = properties.get("LoadState") == "loaded" and properties.get("ActiveState") == "active"
-        items.append(dict(id=unit, name=unit, kind="systemd service", up=up,
-                          detail=properties.get("ActiveState", "Unit missing")))
+        detail = properties.get("ActiveState", "Unit missing")
+        if unit in BLOG_SLOT_UNITS:
+            if blog_state is None:
+                up, detail = False, f"Blog edge selection unavailable · {detail}"
+            elif BLOG_SLOT_UNITS[unit] != blog_state["active"]:
+                up = properties.get("LoadState") == "loaded" and detail in ("active", "inactive")
+                detail = f"Standby · {detail}"
+        items.append(dict(id=unit, name=unit, kind="systemd service", up=up, detail=detail))
     for identifier, name, unit in USER_TIMERS:
-        up, detail = timer_job_status(unit, user, job_state.get("user:" + unit))
         service = user.get(unit + ".service", {})
+        previous_result = refresh_job_result(unit, service, job_state, user=True)
+        up, detail = timer_job_status(unit, user, previous_result)
         if identifier == 'tag-backup':
-            up, detail = user_backup_status(service, up, job_state.get('user:' + unit))
-        if service.get("ActiveState") in ("inactive", "failed") and service.get("Result"):
-            job_state["user:" + unit] = service["Result"]
+            up, detail = user_backup_status(service, up, previous_result)
         items.append(dict(id=identifier, name=name, kind="Scheduled job", up=up, detail=detail))
     return items
 
 
-SYSTEMD_PROPERTIES = "Id,LoadState,ActiveState,SubState,Result,ExecMainStatus,ExecMainExitTimestampMonotonic"
+SYSTEMD_PROPERTIES = (
+    "Id,LoadState,ActiveState,SubState,Result,ExecMainStatus,ExecMainExitTimestampMonotonic,"
+    "Type,RemainAfterExit,ExecCondition,InvocationID,InactiveEnterTimestampMonotonic,"
+    "InactiveExitTimestampMonotonic"
+)
 
 
-def command_output(command):
+def command_output(command, timeout=COMMAND_TIMEOUT_SECONDS):
     try:
         return subprocess.run(command, text=True, capture_output=True, check=False,
-                              timeout=COMMAND_TIMEOUT_SECONDS).stdout
+                              timeout=timeout).stdout
     except (OSError, subprocess.TimeoutExpired):
         return ""
 
@@ -224,6 +299,69 @@ def parse_systemctl_show(output):
     return units
 
 
+def journal_job_result(unit, service, user):
+    """Find the completed start job immediately before the sampled invocation."""
+    # For a transient oneshot, a successful start job finishes at deactivation.
+    if service.get("Type") != "oneshot" or service.get("RemainAfterExit") != "no":
+        return None
+    try:
+        completed = int(service.get("InactiveEnterTimestampMonotonic", "0"))
+        started = int(service.get("InactiveExitTimestampMonotonic", "0"))
+    except ValueError:
+        return None
+    current_invocation = service.get("InvocationID", "")
+    if (not 0 < completed < started or not re.fullmatch(r"[a-f0-9]{32}", current_invocation)
+            or current_invocation == "0" * 32):
+        return None
+
+    unit_field, invocation_field = ("USER_UNIT", "USER_INVOCATION_ID") if user else ("UNIT", "INVOCATION_ID")
+    manager = ["_COMM=systemd", f"_UID={os.getuid()}"] if user else ["_PID=1"]
+    raw = command_output([
+        "journalctl", "--boot", "--no-pager", "--lines=2", "--output=json",
+        f"--output-fields={invocation_field},JOB_RESULT,MESSAGE",
+        *manager, f"{unit_field}={unit}.service",
+        f"MESSAGE_ID={UNIT_STARTED_MESSAGE_ID}", f"MESSAGE_ID={UNIT_FAILED_MESSAGE_ID}",
+    ], timeout=JOURNAL_TIMEOUT_SECONDS)
+    # The sampled retry may finish between systemctl and journalctl. Skip
+    # newer completions, but never skip ambiguous evidence within the window.
+    for line in reversed(raw.splitlines()):
+        try:
+            record = json.loads(line)
+            logged = int(record["__MONOTONIC_TIMESTAMP"])
+        except (ValueError, TypeError, KeyError):
+            return None
+        if logged < started:
+            break
+    else:
+        return None
+    invocation = record.get(invocation_field)
+    if (not isinstance(invocation, str) or not re.fullmatch(r"[a-f0-9]{32}", invocation)
+            or invocation in (current_invocation, "0" * 32) or logged < completed):
+        return None
+    if record.get("JOB_RESULT") == "failed":
+        return "failed"
+    message = record.get("MESSAGE")
+    # A skipped condition can finish a start job without running ExecStart.
+    if (not service.get("ExecCondition") and record.get("JOB_RESULT") == "done"
+            and isinstance(message, str) and message.startswith("Finished ")):
+        return "success"
+    return None
+
+
+def refresh_job_result(unit, service, job_state, *, user=False):
+    key = f"user:{unit}" if user else unit
+    active_state = service.get("ActiveState")
+    result = None
+    if active_state in ("inactive", "failed"):
+        result = service.get("Result")
+    elif active_state in RUNNING_JOB_STATES and service.get("LoadState") == "loaded":
+        # Result and ExecMain* can belong to the in-flight invocation.
+        result = journal_job_result(unit, service, user)
+    if result:
+        job_state[key] = result
+    return job_state.get(key)
+
+
 def timer_job_status(unit, units, previous_result=None):
     """A scheduled job is healthy while its timer is active and its last run succeeded.
 
@@ -236,7 +374,7 @@ def timer_job_status(unit, units, previous_result=None):
         return False, "Timer not installed"
     if timer.get("ActiveState") != "active":
         return False, f"Timer {timer.get('ActiveState') or 'unknown'}"
-    if service.get("ActiveState") in ("activating", "active", "reloading"):
+    if service.get("ActiveState") in RUNNING_JOB_STATES:
         if previous_result not in (None, "success"):
             return False, f"Retry running · previous result {previous_result}"
         return True, "Running"
@@ -320,10 +458,9 @@ def collect_items(docker_output, systemd_output, job_state):
         up, detail = container_status(container, states)
         items.append({"id": identifier, "name": name, "kind": "Docker container", "up": up, "detail": detail})
     for identifier, name, unit in TIMERS:
-        up, detail = scheduled_job_status(identifier, unit, units, previous_result=job_state.get(unit))
         service = units.get(f"{unit}.service", {})
-        if service.get("ActiveState") in ("inactive", "failed") and service.get("Result"):
-            job_state[unit] = service["Result"]
+        previous_result = refresh_job_result(unit, service, job_state)
+        up, detail = scheduled_job_status(identifier, unit, units, previous_result)
         items.append({"id": identifier, "name": name, "kind": "Scheduled job", "up": up, "detail": detail})
     return items
 
@@ -345,9 +482,10 @@ def main():
     job_state = load_job_state()
     items = collect_items(docker_output, systemd_output, job_state)
     user_units = [f"{unit}.{suffix}" for _, _, unit in USER_TIMERS for suffix in ("timer", "service")]
+    blog_state = read_blog_edge_state()
     user_output = command_output(["systemctl", "--user", "show", f"--property={SYSTEMD_PROPERTIES}", *user_units, *USER_SERVICES])
-    items.extend(extra_items(docker_output, systemd_output, user_output, job_state))
-    items.extend(http_items())
+    items.extend(extra_items(docker_output, systemd_output, user_output, job_state, blog_state))
+    items.extend(http_items(blog_state))
     items.append(root_item())
     save_job_state(job_state)
 

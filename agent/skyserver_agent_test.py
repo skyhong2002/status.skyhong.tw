@@ -11,9 +11,11 @@ from skyserver_agent import (
     chumei_pipeline_freshness,
     collect_items,
     container_status,
+    extra_items,
     load_job_state,
     parse_docker_states,
     parse_systemctl_show,
+    read_blog_edge_state,
     save_job_state,
     scheduled_job_status,
     timer_job_status,
@@ -219,19 +221,91 @@ class CollectItemsTest(unittest.TestCase):
             self.assertEqual(load_job_state(path), {})
 
 
-if __name__ == "__main__":
-    unittest.main()
+class MissedJobCompletionTest(unittest.TestCase):
+    def sample(self, state, journal="", *, user=True, **properties):
+        unit = "myzilla-health-monitor" if user else "harmonica-social-fast"
+        output = "\n\n".join([
+            systemd_block(f"{unit}.timer", LoadState="loaded", ActiveState="active"),
+            systemd_block(f"{unit}.service", LoadState="loaded", ActiveState="activating",
+                          **({"Result": "success", "Type": "oneshot", "RemainAfterExit": "no",
+                              "ExecMainExitTimestampMonotonic": "0", "ExecMainStatus": "0",
+                              "InactiveEnterTimestampMonotonic": "200",
+                              "InactiveExitTimestampMonotonic": "300",
+                              "InvocationID": "2" * 32} | properties)),
+        ])
+        with patch("skyserver_agent.command_output", return_value=journal) as command:
+            items = extra_items("", "", output, state) if user else collect_items("", output, state)
+        return next(item for item in items if item["id"] == unit), command
+
+    def record(self, *, user=True, result="done", stamp="210", invocation="1" * 32,
+               message="Finished MyZilla health monitor."):
+        invocation_field = "USER_INVOCATION_ID" if user else "INVOCATION_ID"
+        return json.dumps({
+            invocation_field: invocation, "JOB_RESULT": result, "__MONOTONIC_TIMESTAMP": stamp,
+            "MESSAGE": message,
+        })
+
+    def test_active_samples_recover_after_missed_success(self):
+        for user, key in ((True, "user:myzilla-health-monitor"), (False, "harmonica-social-fast")):
+            with self.subTest(user=user):
+                state = {key: "exit-code"}
+                item, command = self.sample(state, self.record(user=user), user=user)
+                self.assertEqual((item["up"], item["detail"]), (True, "Running"))
+                self.assertEqual(state[key], "success")
+                args = command.call_args.args[0]
+                self.assertIn("--boot", args)
+                self.assertIn("MESSAGE_ID=39f53479d3a045ac8e11786248231fbf", args)
+                self.assertIn("MESSAGE_ID=be02cf6855d2428ba40df7e9d022f03d", args)
+                self.assertIn(f"{'USER_UNIT' if user else 'UNIT'}={key.removeprefix('user:')}.service", args)
+
+    def test_failed_retry_survives_reset_result_and_stale_or_unrelated_success(self):
+        key = "user:myzilla-health-monitor"
+        for journal in ("", "{", self.record(stamp="199"), self.record(stamp="300"),
+                        self.record(invocation="2" * 32), self.record(invocation="z" * 32),
+                        self.record(message="Condition check resulted in the unit being skipped.")):
+            with self.subTest(journal=journal):
+                state = {key: "exit-code"}
+                item, _ = self.sample(state, journal, ExecMainExitTimestampMonotonic="350")
+                self.assertFalse(item["up"])
+                self.assertIn("previous result exit-code", item["detail"])
+                self.assertEqual(state[key], "exit-code")
+
+    def test_failure_missed_while_idle_is_reported_during_retry(self):
+        state = {"user:myzilla-health-monitor": "success"}
+        item, _ = self.sample(state, self.record(result="failed"))
+        self.assertFalse(item["up"])
+        self.assertIn("previous result failed", item["detail"])
+
+    def test_retry_finishing_after_poll_does_not_hide_previous_failure(self):
+        state = {"user:myzilla-health-monitor": "success"}
+        journal = self.record(result="failed") + "\n" + self.record(stamp="350", invocation="2" * 32)
+        item, command = self.sample(state, journal)
+        self.assertFalse(item["up"])
+        self.assertIn("--lines=2", command.call_args.args[0])
+
+    def test_first_run_has_no_prior_completion_to_reconcile(self):
+        state = {}
+        item, command = self.sample(state, InactiveEnterTimestampMonotonic="0")
+        self.assertEqual((item["up"], item["detail"]), (True, "Running"))
+        command.assert_not_called()
+        self.assertEqual(state, {})
+
+    def test_one_shot_with_exec_condition_is_not_inferred_successful(self):
+        state = {"user:myzilla-health-monitor": "exit-code"}
+        item, _ = self.sample(state, self.record(), ExecCondition="{ path=/usr/bin/false }")
+        self.assertFalse(item["up"])
+        item, _ = self.sample({}, self.record(result="failed"), ExecCondition="{ path=/usr/bin/false }")
+        self.assertFalse(item["up"])
+
 
 class MigrationCoverageTest(unittest.TestCase):
     def test_missing_targets_fail_closed(self):
-        from skyserver_agent import extra_items
         items = extra_items('', '', '', {})
         self.assertTrue(items)
         self.assertTrue(all(not item['up'] for item in items))
         self.assertEqual(len(items), len({item['id'] for item in items}))
 
     def test_generated_names_and_unhealthy_members(self):
-        from skyserver_agent import extra_items
         docker = docker_line('dokploy.1.new-task', Status='running', Health={'Status': 'healthy'})
         items = {item['id']: item for item in extra_items(docker, '', '', {})}
         self.assertTrue(items['dokploy']['up'])
@@ -241,14 +315,12 @@ class MigrationCoverageTest(unittest.TestCase):
         self.assertIn('historical stopped task', items['dokploy']['detail'])
 
     def test_only_stopped_matches_remain_down(self):
-        from skyserver_agent import extra_items
         docker = docker_line('dokploy.1.failed-task', Status='exited', ExitCode=1)
         items = {item['id']: item for item in extra_items(docker, '', '', {})}
         self.assertFalse(items['dokploy']['up'])
         self.assertIn('Container exited 1', items['dokploy']['detail'])
 
     def test_system_and_user_units_do_not_mix(self):
-        from skyserver_agent import extra_items
         block = 'Id=host-observer.service\nLoadState=loaded\nActiveState=active'
         wrong = {item['id']: item for item in extra_items('', block, '', {})}
         right = {item['id']: item for item in extra_items('', '', block, {})}
@@ -267,3 +339,119 @@ class MigrationCoverageTest(unittest.TestCase):
         with patch.object(agent, 'HTTP_CHECKS', [('observer', 'http://127.0.0.1/health', None, (200,))]), patch.object(agent.urllib.request, 'build_opener', return_value=opener):
             opener.open.side_effect = agent.urllib.error.HTTPError('http://127.0.0.1/health', 503, 'Unavailable', {}, None)
             self.assertFalse(agent.http_items()[0]['up'])
+
+
+class BlogEdgeMonitoringTest(unittest.TestCase):
+    state = {"active": "green", "generation": 7, "commit": "a" * 40}
+
+    def services(self, active, selected_state="active", edge_state="active", standby="inactive"):
+        selected_color = active["active"] if active else "green"
+        blocks = [systemd_block("blog-observe-edge.service", LoadState="loaded", ActiveState=edge_state)]
+        for role in ("web", "gateway"):
+            for color in ("blue", "green"):
+                blocks.append(systemd_block(f"blog-observe-{role}@{color}.service",
+                                            LoadState="loaded",
+                                            ActiveState=selected_state if color == selected_color else standby))
+        return {item["id"]: item for item in extra_items("", "", "\n\n".join(blocks), {}, active)}
+
+    def test_only_selected_slot_must_run_for_either_color(self):
+        for color, standby in (("green", "blue"), ("blue", "green")):
+            with self.subTest(color=color):
+                items = self.services(self.state | {"active": color})
+                for role in ("web", "gateway"):
+                    self.assertTrue(items[f"blog-observe-{role}@{color}.service"]["up"])
+                    item = items[f"blog-observe-{role}@{standby}.service"]
+                    self.assertTrue(item["up"])
+                    self.assertEqual(item["detail"], "Standby · inactive")
+
+    def test_selected_unit_edge_and_missing_selection_fail_closed(self):
+        items = self.services(self.state, selected_state="failed", edge_state="failed")
+        for unit in ("blog-observe-web@green.service", "blog-observe-gateway@green.service",
+                     "blog-observe-edge.service"):
+            self.assertFalse(items[unit]["up"])
+        self.assertFalse(self.services(self.state, standby="failed")["blog-observe-web@blue.service"]["up"])
+        self.assertFalse(next(item for item in extra_items("", "", "", {}, self.state)
+                              if item["id"] == "blog-observe-web@blue.service")["up"])
+        items = self.services(None)
+        self.assertFalse(items["blog-observe-web@green.service"]["up"])
+        self.assertFalse(items["blog-observe-gateway@blue.service"]["up"])
+
+    def test_state_is_strict_and_missing_file_is_unavailable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "active.json"
+            self.assertIsNone(read_blog_edge_state(path))
+            for value in ("{", "[]", json.dumps(self.state | {"active": "yellow"}),
+                          json.dumps(self.state | {"generation": True}),
+                          json.dumps(self.state | {"generation": 2**53}),
+                          json.dumps(self.state | {"commit": "short"}),
+                          json.dumps(self.state | {"url": "http://example.invalid"})):
+                with self.subTest(value=value):
+                    path.write_text(value)
+                    self.assertIsNone(read_blog_edge_state(path))
+            path.write_text(json.dumps(self.state))
+            self.assertEqual(read_blog_edge_state(path), self.state)
+
+    @patch("skyserver_agent.urllib.request.build_opener")
+    def test_http_uses_serving_edge_and_checks_response_identity(self, build_opener):
+        response = build_opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        for color, port in (("green", 18175), ("blue", 18174)):
+            with self.subTest(color=color):
+                state = self.state | {"active": color}
+                response.headers = {"X-Blog-Release": state["commit"], "X-Blog-Edge-Generation": "7"}
+                # blog-observe-tw#17 uses the public slot name. Rollback builds
+                # identify the same gateway by port instead.
+                for identity in ({"slot": color}, {"port": port}):
+                    response.read.return_value = json.dumps({"ok": True, "service": "weblog.tw", **identity}).encode()
+                    self.assertTrue(self.blog_probe(state)["up"])
+                request = next(call.args[0] for call in build_opener.return_value.open.call_args_list
+                               if call.args[0].full_url.endswith("/healthz")
+                               and call.args[0].get_header("Host") == "weblog.tw")
+                self.assertEqual(request.full_url, "http://127.0.0.1:18160/healthz")
+
+        self.assertFalse(self.blog_probe(None)["up"])
+        self.assertFalse(self.blog_probe(self.state)["up"])  # wrong gateway port
+        response.read.return_value = b'{"ok":true,"service":"weblog.tw","slot":"green"}'
+        for headers in ({}, response.headers | {"X-Blog-Edge-Generation": "6"},
+                        response.headers | {"X-Blog-Release": "b" * 40}):
+            response.headers = headers
+            self.assertFalse(self.blog_probe(self.state)["up"])
+        response.headers = {"X-Blog-Release": self.state["commit"], "X-Blog-Edge-Generation": "7"}
+        for body in (b"{", b'{"ok":false,"service":"weblog.tw","slot":"green"}'):
+            response.read.return_value = body
+            self.assertFalse(self.blog_probe(self.state)["up"])
+        response.read.return_value = b'{"ok":true,"service":"weblog.tw","slot":"green"}'
+        for status in (308, 503):
+            response.status = status
+            self.assertFalse(self.blog_probe(self.state)["up"])
+        build_opener.return_value.open.side_effect = OSError("edge unreachable")
+        self.assertFalse(self.blog_probe(self.state)["up"])
+
+    def test_blog_health_rejects_ambiguous_or_unattributed_identity(self):
+        from skyserver_agent import BLOG_GATEWAY_PORTS, blog_edge_health_matches
+
+        headers = {"X-Blog-Release": self.state["commit"], "X-Blog-Edge-Generation": "7"}
+        base = {"ok": True, "service": "weblog.tw"}
+        port = BLOG_GATEWAY_PORTS["green"]
+        for fields in ('"slot":"blue","slot":"green"', f'"port":0,"port":{port}',
+                       '"service":"other","slot":"green"', '"ok":false,"slot":"green"'):
+            raw = '{' + fields + ',"ok":true,"service":"weblog.tw"}'
+            self.assertFalse(blog_edge_health_matches(self.state, headers, raw))
+        for identity in ({}, {"slot": "blue"}, {"port": BLOG_GATEWAY_PORTS["blue"]},
+                         {"slot": "blue", "port": port}, {"slot": "green", "port": port},
+                         {"slot": "green", "port": BLOG_GATEWAY_PORTS["blue"]},
+                         {"slot": None, "port": port}, {"port": str(port)}):
+            self.assertFalse(blog_edge_health_matches(self.state, headers, json.dumps(base | identity)))
+        for identity in ({"slot": "green"}, {"port": port}):
+            for missing in ({"ok": True}, {"service": "weblog.tw"}, {"ok": True, "service": "other"},
+                            {"ok": 1, "service": "weblog.tw"}):
+                self.assertFalse(blog_edge_health_matches(self.state, headers, json.dumps(missing | identity)))
+
+    def blog_probe(self, state):
+        from skyserver_agent import http_items
+
+        return next(item for item in http_items(state) if item["id"] == "blog-http")
+
+
+if __name__ == "__main__":
+    unittest.main()

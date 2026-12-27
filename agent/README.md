@@ -202,8 +202,10 @@ longer monitored.
   pipeline, and the youtube.observe.tw host workers `youtube-board-ts-recent`
   keyword matcher, `-avatars`, `-warm` and `-release-check`): the timer must be loaded and active and the oneshot service's last
   result `success`. A job that has never run is up. A failed job stays down
-  while a retry runs (the last finished result is kept in
-  `/var/lib/sky-status-agent/systemd-jobs.json`).
+  while a retry runs. If polling misses a completion, the reporter checks the
+  current boot's journal for a matching oneshot completion before the sampled
+  invocation. Missing or ambiguous records leave the last finished result in
+  `$STATE_DIRECTORY/systemd-jobs.json` unchanged.
 - `chumei-pipeline` keeps the four-hour publish-freshness policy above, now
   reading `/srv/chumei/state/pipeline.json`.
 
@@ -225,7 +227,12 @@ covers the main Cloudflare connector and existing Chumei/Harmonica/Mayor timers.
 User timers include tag/blog, MyZilla and reporter/infovore monitors. Deliberately
 disabled tag-nearline-index and chumei-promo-files are excluded. HTTP checks use
 loopback addresses and explicit Host headers and do not follow redirects; only
-the documented blog/traffic redirects are accepted. Host observer HTTP 503 and
+the documented traffic redirect is accepted. The blog probe checks the serving
+edge's service identity, selected slot, release and generation. Rollback
+builds can identify the slot by gateway port instead. A response with both
+identifiers fails even when they agree.
+Only a loaded standby may be inactive. Missing selection, failed units and
+mismatched responses remain failures. Host observer HTTP 503 and
 failed monitor jobs remain visible as real failures.
 
 Install the service/timer in `~/.config/systemd/user/`, then run
