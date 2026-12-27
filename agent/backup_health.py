@@ -70,8 +70,13 @@ def root_health(health, cadence, now):
     if health['observed_at'] != cadence['observed_at']:
         raise ValueError('unpaired policy')
     failed = [LABELS[k] for k in sorted(CHECKS) if not health['checks'][k]]
+    # Old readback reports can describe a smaller set of jobs. Only the root
+    # producer has access to the configured jobs and the verified catalogue.
+    catalogue = cadence.get('job_catalogue_matches')
+    if catalogue is not True:
+        failed.append('catalogue mismatch' if catalogue is False else 'catalogue unknown')
     status = 'incomplete: ' + ', '.join(failed) if failed else 'canonical checks passed'
-    return health['healthy'], f'ROOT A+NAS · {status} · weekly/204h deadline; B excluded, not a backup'
+    return not failed, f'ROOT A+NAS · {status} · weekly/204h deadline; B excluded, not a backup'
 
 
 def root_item(now=None):
