@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPMessage
 from pathlib import Path
 from unittest.mock import patch
 
@@ -415,6 +416,8 @@ class BlogEdgeMonitoringTest(unittest.TestCase):
             path = Path(directory) / "active.json"
             self.assertIsNone(read_blog_edge_state(path))
             for value in ("{", "[]", json.dumps(self.state | {"active": "yellow"}),
+                          '{"active":"blue",' + json.dumps(self.state)[1:],
+                          '{"generation":6,' + json.dumps(self.state)[1:],
                           json.dumps(self.state | {"generation": True}),
                           json.dumps(self.state | {"generation": 2**53}),
                           json.dumps(self.state | {"commit": "short"}),
@@ -460,6 +463,20 @@ class BlogEdgeMonitoringTest(unittest.TestCase):
             self.assertFalse(self.blog_probe(self.state)["up"])
         build_opener.return_value.open.side_effect = OSError("edge unreachable")
         self.assertFalse(self.blog_probe(self.state)["up"])
+
+    @patch("skyserver_agent.urllib.request.build_opener")
+    def test_blog_probe_requires_one_release_and_generation_header(self, build_opener):
+        response = build_opener.return_value.open.return_value.__enter__.return_value
+        response.status = 200
+        response.read.return_value = b'{"ok":true,"service":"weblog.tw","slot":"green"}'
+        for name, other in (("x-blog-release", "b" * 40), ("x-blog-edge-generation", "6")):
+            with self.subTest(name=name):
+                response.headers = HTTPMessage()
+                response.headers["X-Blog-Release"] = self.state["commit"]
+                response.headers["X-Blog-Edge-Generation"] = "7"
+                self.assertTrue(self.blog_probe(self.state)["up"])
+                response.headers[name] = other
+                self.assertFalse(self.blog_probe(self.state)["up"])
 
     def test_blog_health_rejects_ambiguous_or_unattributed_identity(self):
         from skyserver_agent import BLOG_GATEWAY_PORTS, blog_edge_health_matches
