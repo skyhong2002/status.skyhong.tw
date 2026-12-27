@@ -47,6 +47,38 @@ try {
     assert.equal(await page.textContent('#global-title'), 'Waiting for first checks');
     await update({ checkedAt: data.checkedAt, targets: [], services: [] });
     assert.equal(await page.textContent('#global-title'), 'No monitoring data');
+    const restricted = { ...target, statusCode: 403, detail: 'Forbidden', acceptedStatuses: [200, 403] };
+    await update({ ...data, targets: [restricted] });
+    assert.equal(await page.textContent('#product-demo .pill'), 'Restricted');
+    assert.match(await page.textContent('#product-demo .monitor-name'), /HTTP 403/);
+    assert.equal(await page.textContent('#global-title'), 'All checks passed');
+    assert.match(await page.textContent('#global-detail'), /1 endpoint with restricted access/);
+    assert.equal(await page.textContent('#summary-public'), '1 / 1');
+    assert.equal(await page.textContent('.stat-tile:has(#summary-public) .tile-label'), 'Probes passed');
+    assert.match(await page.textContent('#product-demo .uptime'), /Pass rate/);
+    assert.match(await page.textContent('#product-demo .history-detail'), /Pass rate/);
+    assert.equal(await page.locator('#recoveries').isVisible(), false);
+    await page.click('#lang-toggle');
+    assert.equal(await page.textContent('#product-demo .pill'), '存取受限');
+    await page.click('#lang-toggle');
+    await update({ ...data, targets: [
+      { ...restricted, statusCode: 401, acceptedStatuses: [401], group: 'Products' },
+      { ...target, id: 'other', group: 'Operations' },
+    ] });
+    assert.equal(await page.textContent('#product-demo .pill'), 'Restricted');
+    assert.match(await page.textContent('#product-list .group-title'), /1\/1 probes passed/);
+    await update({ ...data, targets: [{ ...restricted, up: false }] });
+    assert.equal(await page.textContent('#product-demo .pill'), 'Unavailable');
+    assert.match(await page.textContent('#attention'), /HTTP 403/);
+    await update({ ...data, targets: [{ ...restricted, degraded: true, degradedReason: 'Slow' }] });
+    assert.equal(await page.textContent('#product-demo .pill'), 'Degraded');
+    assert.match(await page.textContent('#product-demo .monitor-name'), /HTTP 403.*Restricted.*Slow/);
+    await update({ ...data, targets: [restricted], certificates: [
+      { host: 'example.org', ok: false, error: 'certificate has expired' },
+    ] });
+    assert.equal(await page.textContent('#product-demo .pill'), 'TLS expired');
+    assert.match(await page.textContent('#global-detail'), /1 endpoint with restricted access/);
+    assert.equal(await page.textContent('[data-i18n="legendUp"]'), 'Probe passed');
     await update(data);
     assert.equal(await page.textContent('#global-title'), 'All systems operational');
     assert.equal(await page.locator('#mobile-clock').isVisible(), width <= 1080);
