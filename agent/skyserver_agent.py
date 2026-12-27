@@ -103,6 +103,8 @@ HTTP_CHECKS = [
     ("site-http", "http://127.0.0.1:18150/", None, (200,)),
     ("weblog-http", "http://127.0.0.1:18160/", None, (200,)),
     ("blog-http", "http://127.0.0.1:18160/healthz", "weblog.tw", (200,)),
+    ("lean-readers-http", "http://127.0.0.1:18182/api/readers", "lean.comeout.tw", (200,)),
+    ("pocketlog-http", "http://127.0.0.1:18748/healthz", None, (200,)),
     ("traffic-http", "http://127.0.0.1:18150/", "traffic.observe.tw", (308,)),
     ("urtube-http", "http://127.0.0.1/healthz", "urtube.observe.tw", (200,)),
     ("rsshub-http", "http://127.0.0.1/healthz", "rss.observe.tw", (200,)),
@@ -162,18 +164,35 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def reader_snapshot_ready(response):
+    # Lean sends a single-line array on connect. Close after the first event,
+    # without retaining the payload or waiting for the stream to end.
+    if response.headers.get("Content-Type", "").split(";")[0].strip().lower() != "text/event-stream":
+        return False
+    line = response.readline(65537)
+    if not line.startswith(b"data:") or not line.endswith(b"\n"):
+        return False
+    try:
+        return isinstance(json.loads(line[5:]), list) and response.readline(3) in (b"\n", b"\r\n")
+    except (ValueError, RecursionError):
+        return False
+
+
 def http_items(blog_state=None):
     opener = urllib.request.build_opener(NoRedirects())
     items = []
     for identifier, url, host, accepted in HTTP_CHECKS:
         raw = b''
         blog_matches = False
+        stream_ready = False
         request = urllib.request.Request(url, headers={"Host": host} if host else {})
         try:
             with opener.open(request, timeout=5) as response:
                 code = response.status
                 if identifier == 'host-observer-http':
                     raw = response.read(65537)
+                elif identifier == "lean-readers-http" and code in accepted:
+                    stream_ready = reader_snapshot_ready(response)
                 elif identifier == "blog-http" and code in accepted:
                     blog_matches = blog_edge_health_matches(blog_state, response.headers, response.read(65537))
         except urllib.error.HTTPError as error:
@@ -191,6 +210,8 @@ def http_items(blog_state=None):
         detail = f"HTTP {code}" if code else "Endpoint unavailable"
         if identifier == "host-observer-http":
             up, detail = observer_up(code, raw), observer_detail(code, raw)
+        elif identifier == "lean-readers-http" and up and not stream_ready:
+            up, detail = False, "Missing initial reader snapshot"
         elif identifier == "blog-http" and up and not blog_matches:
             up = False
             detail = "Blog edge selection unavailable" if blog_state is None else "Blog edge health or release mismatch"
