@@ -622,6 +622,9 @@ $('product-list').addEventListener('click', (event) => {
   const detail = $(button.getAttribute('aria-controls'));
   detail.hidden = !detail.hidden;
   button.setAttribute('aria-expanded', String(!detail.hidden));
+  if (!detail.hidden && detail.getBoundingClientRect().bottom > innerHeight) {
+    button.closest('.monitor').scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
 });
 
 function renderRecoveries(data, ctx) {
