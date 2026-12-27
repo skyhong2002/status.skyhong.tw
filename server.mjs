@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createSnapshotWriter } from './snapshot.mjs';
 import { createAlerter } from './alerts.mjs';
 import { createHeartbeats } from './heartbeats.mjs';
 import { buildHealthSnapshot, buildReadinessSnapshot } from './health.mjs';
@@ -19,6 +20,9 @@ const dataDir = process.env.DATA_DIR || './data';
 const historyFile = join(dataDir, 'history.json');
 const agentsFile = join(dataDir, 'agents.json');
 const gatewayFile = join(dataDir, 'gateway.json');
+const saveHistory = createSnapshotWriter(historyFile);
+const saveAgents = createSnapshotWriter(agentsFile);
+const saveGateway = createSnapshotWriter(gatewayFile);
 const intervalMs = Math.max(15, Number(process.env.CHECK_INTERVAL_SECONDS || 60)) * 1000;
 const dockerApiUrl = process.env.DOCKER_API_URL || '';
 // Where the HTTP target probes run from; reported with each result.
@@ -207,17 +211,6 @@ async function loadHistory() {
   try { gatewayReports = migrateGatewayReports(JSON.parse(await readFile(gatewayFile, 'utf8'))); } catch { gatewayReports = {}; }
 }
 
-async function saveHistory() {
-  await mkdir(dataDir, { recursive: true });
-  await saveJson(historyFile, history);
-}
-
-async function saveJson(file, value) {
-  const temporary = `${file}.tmp`;
-  await writeFile(temporary, JSON.stringify(value), 'utf8');
-  await rename(temporary, file);
-}
-
 function recordHistory(items) {
   appendHistory(history, items);
   state.history24h = summarizeHistory(history);
@@ -264,7 +257,7 @@ async function refresh() {
   }
   state.alertDelivery = { incident: alerter.deliveryStatus() };
   pruneHistory(history);
-  await saveHistory();
+  await saveHistory(history);
   if (externalHeartbeatUrl) {
     try { void fetch(externalHeartbeatUrl, { signal: AbortSignal.timeout(10_000) }).catch(() => {}); } catch {}
   }
@@ -311,6 +304,7 @@ async function ingestAgent(request, response, agentId) {
     response.end('Invalid agent token');
     return;
   }
+  let gateway;
   try {
     const payload = await readRequest(request);
     if (!Array.isArray(payload.items) || payload.items.length > 100 || typeof payload.host !== 'string') throw new Error('Invalid agent payload');
@@ -320,15 +314,19 @@ async function ingestAgent(request, response, agentId) {
       statusCode: Number.isInteger(item.statusCode) && item.statusCode >= 100 && item.statusCode <= 599 ? item.statusCode : null,
       latencyMs: Number.isFinite(item.latencyMs) ? Math.max(0, Math.min(60000, item.latencyMs)) : 0,
     })).filter((item) => item.id && item.name) };
-    const gateway = payload.gateway === undefined ? null : sanitizeGatewayReport(payload.gateway);
+    gateway = payload.gateway === undefined ? null : sanitizeGatewayReport(payload.gateway);
     if (gateway) gatewayReports[agentId] = { receivedAt: state.agents[agentId].receivedAt, report: gateway };
     recordHistory(remoteItems());
-    await Promise.all([saveHistory(), saveJson(agentsFile, state.agents), gateway ? saveJson(gatewayFile, gatewayReports) : null]);
-    json(response, { ok: true });
-  } catch (error) {
+  } catch {
     response.writeHead(400);
-    response.end('Invalid agent payload');
+    return response.end('Invalid agent payload');
   }
+  try {
+    await Promise.all([saveHistory(history), saveAgents(state.agents), gateway ? saveGateway(gatewayReports) : null]);
+  } catch {
+    return json(response, { ok: false }, 503);
+  }
+  json(response, { ok: true });
 }
 
 async function pingHeartbeat(request, response, id, url) {
@@ -345,7 +343,11 @@ async function pingHeartbeat(request, response, id, url) {
     response.end('Unknown heartbeat');
     return;
   }
-  await heartbeats.record(id);
+  try {
+    await heartbeats.record(id);
+  } catch {
+    return json(response, { ok: false }, 503);
+  }
   json(response, { ok: true });
 }
 

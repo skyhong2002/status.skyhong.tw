@@ -1,5 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createSnapshotWriter } from './snapshot.mjs';
 
 function jsonEnv(value, fallback) {
   if (Array.isArray(value)) return value;
@@ -43,16 +44,12 @@ export async function createHeartbeats(options = {}) {
     if (loaded && typeof loaded === 'object' && !Array.isArray(loaded)) pings = loaded;
   } catch {}
 
-  async function save() {
-    await mkdir(dataDir, { recursive: true });
-    await writeFile(`${file}.tmp`, JSON.stringify(pings), 'utf8');
-    await rename(`${file}.tmp`, file);
-  }
+  const save = createSnapshotWriter(file);
 
   async function record(id) {
     if (!configured.has(id)) return false;
     pings[id] = Date.now();
-    await save();
+    await save(pings);
     return true;
   }
 
