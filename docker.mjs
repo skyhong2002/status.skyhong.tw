@@ -16,23 +16,33 @@ function unhealthy(container, inspect) {
 
 // In a live project, restart: no alone cannot distinguish a completed task
 // from a stopped long-running service. Compose marks one-off runs explicitly.
-export function isIntentionallyStopped(container, inspect, liveProjects) {
+export function isIntentionallyStopped(container, inspect, liveProjects, disposableServices) {
   if (container.State !== 'exited') return false;
   const state = inspect?.State;
   if (state?.ExitCode !== 0 || state.OOMKilled || state.Restarting || state.Error || unhealthy(container, inspect)) return false;
   const project = container.Labels?.[PROJECT_LABEL];
   if (project && !liveProjects.has(project)) return true;
   if (inspect.HostConfig?.RestartPolicy?.Name !== 'no') return false;
-  return !project || ['True', 'true'].includes(container.Labels['com.docker.compose.oneoff']);
+  if (!project || ['True', 'true'].includes(container.Labels['com.docker.compose.oneoff'])) return true;
+
+  // The dashboard operator must opt in the exact Compose project and service.
+  // A name, a project-wide rule or a partial inspect cannot grant an exception.
+  const service = container.Labels['com.docker.compose.service'];
+  return state.Status === 'exited' && state.Running === false && state.Paused === false && state.Dead === false
+    && state.OOMKilled === false && state.Restarting === false && state.Error === ''
+    && typeof project === 'string' && /^[a-z0-9][a-z0-9_-]*$/.test(project)
+    && typeof service === 'string' && /^[a-zA-Z0-9._-]+$/.test(service)
+    && Array.isArray(disposableServices) && disposableServices.some((rule) =>
+      rule?.project === project && rule.service === service && Object.keys(rule).length === 2);
 }
 
-export function containerStatus(container, inspect, liveProjects) {
+export function containerStatus(container, inspect, liveProjects, disposableServices) {
   const name = container.Names?.[0]?.replace(/^\//, '') || container.Id.slice(0, 12);
   const restarts = inspect?.RestartCount ?? 0;
   const oomKilled = Boolean(inspect?.State?.OOMKilled);
   const restarting = Boolean(inspect?.State?.Restarting) || container.State === 'restarting';
   let detail = container.Status || container.State;
-  if (isIntentionallyStopped(container, inspect, liveProjects)) {
+  if (isIntentionallyStopped(container, inspect, liveProjects, disposableServices)) {
     return { id: container.Id, name, kind: 'Container', up: true, stopped: true, detail: `Stopped · ${detail}` };
   }
   const sick = unhealthy(container, inspect);

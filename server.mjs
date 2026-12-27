@@ -25,6 +25,7 @@ const saveAgents = createSnapshotWriter(agentsFile);
 const saveGateway = createSnapshotWriter(gatewayFile);
 const intervalMs = Math.max(15, Number(process.env.CHECK_INTERVAL_SECONDS || 60)) * 1000;
 const dockerApiUrl = process.env.DOCKER_API_URL || '';
+const disposableServices = parseJson(process.env.DISPOSABLE_COMPOSE_SERVICES_JSON, []);
 // Where the HTTP target probes run from; reported with each result.
 const probeSource = process.env.PROBE_SOURCE || 'sky-server';
 const certWarnDays = Number(process.env.CERT_WARN_DAYS || 21);
@@ -199,7 +200,7 @@ async function getDockerServices() {
     .map(async (container) => {
       let inspect = null;
       try { inspect = await dockerRequest(`/containers/${container.Id}/json`); } catch {}
-      return containerStatus(container, inspect, liveProjects);
+      return containerStatus(container, inspect, liveProjects, disposableServices);
     }));
   return [...swarm, ...standalone].sort((a, b) => a.name.localeCompare(b.name));
 }
