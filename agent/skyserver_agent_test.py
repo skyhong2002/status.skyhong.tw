@@ -341,6 +341,40 @@ class MigrationCoverageTest(unittest.TestCase):
             self.assertFalse(agent.http_items()[0]['up'])
 
 
+class ApplicationReadinessTest(unittest.TestCase):
+    @patch("skyserver_agent.urllib.request.build_opener")
+    def test_reader_stream_and_local_health(self, build):
+        import skyserver_agent as agent
+        from unittest.mock import MagicMock
+
+        def probe(mime, frame, status=200):
+            stream, health = MagicMock(), MagicMock()
+            stream.status = 200
+            stream.headers = {"Content-Type": mime}
+            stream.readline.side_effect = frame
+            health.status = status
+            build.return_value.open.side_effect = lambda req, timeout: (
+                stream if req.full_url.endswith("/api/readers") else health)
+            stream.__enter__.return_value = stream
+            health.__enter__.return_value = health
+            checks = [item for item in agent.HTTP_CHECKS if item[0] in ("lean-readers-http", "pocketlog-http")]
+            with patch.object(agent, "HTTP_CHECKS", checks):
+                result = {item["id"]: item for item in agent.http_items()}
+            self.assertEqual(len(result), 2)
+            stream.__exit__.assert_called_once()
+            stream.read.assert_not_called()
+            health.read.assert_not_called()
+            self.assertNotIn("fixture", json.dumps(result))
+            return result["lean-readers-http"]["up"], result["pocketlog-http"]["up"]
+
+        mime = "text/event-stream"
+        self.assertEqual(probe(mime, [b'data: [{"id":"fixture"}]\n', b'\n']), (True, True))
+        self.assertEqual(probe(mime, [b'data: []\n', b'\n'], 503), (True, False))
+        for lines in ([b''], [b'data: [\n'], [b'data: {}\n'], [b'data: []\n', b''], [TimeoutError()]):
+            self.assertEqual(probe(mime, lines), (False, True))
+        self.assertEqual(probe("text/html", []), (False, True))
+
+
 class BlogEdgeMonitoringTest(unittest.TestCase):
     state = {"active": "green", "generation": 7, "commit": "a" * 40}
 
