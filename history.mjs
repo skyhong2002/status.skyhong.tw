@@ -7,8 +7,12 @@ function failureKind(item) {
   if (item.detail === 'Timed out') return 'timeout';
   if (item.detail === 'DNS resolution failed') return 'dns';
   if (item.detail === 'Unreachable') return 'unreachable';
-  // An HTTP error page usually lacks the keyword too. Keep the status as the cause.
-  if (!(item.statusCode >= 400) && /^(Missing|Unexpected) text: /.test(item.detail)) return 'content';
+  // Match checkTarget: a rejected response can also lack the keyword.
+  // Only attribute the failure to content when the status itself passed.
+  const accepted = item.acceptedStatuses?.length
+    ? item.acceptedStatuses.includes(item.statusCode)
+    : item.statusCode >= 200 && item.statusCode < 400;
+  if (accepted && /^(Missing|Unexpected) text: /.test(item.detail)) return 'content';
   return Number.isInteger(item.statusCode) && item.statusCode >= 100 && item.statusCode <= 599
     ? item.statusCode : 'unknown';
 }
