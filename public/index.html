@@ -73,7 +73,7 @@
 
       <div id="sync-status" role="status"></div>
       <div id="dashboard" hidden>
-      <section class="section" id="attention-section" hidden>
+      <section class="section" id="attention-section" tabindex="-1" hidden>
         <div class="section-heading">
           <div><span class="eyebrow" data-i18n="attentionEyebrow">待處理</span><h2 data-i18n="attentionTitle">需要注意</h2></div>
           <span class="section-meta" id="attention-count"></span>
@@ -83,7 +83,7 @@
 
       <div id="recoveries" hidden></div>
 
-      <section class="section" id="products">
+      <section class="section" id="products" tabindex="-1">
         <div class="section-heading">
           <div><span class="eyebrow" data-i18n="productsEyebrow">外部探測</span><h2 data-i18n="productsTitle">產品與服務</h2></div>
           <div class="legend"><span><i class="swatch up"></i><span data-i18n="legendUp">探測通過</span></span><span><i class="swatch down"></i><span data-i18n="legendDown">探測失敗</span></span><span><i class="swatch none"></i><span data-i18n="legendNone">無資料</span></span><span><i class="swatch slow"></i><span data-i18n="slowLegend">緩慢仍算通過</span></span><span class="legend-note" data-i18n="legendNote">過去 24 小時，每格 30 分鐘</span></div>
@@ -91,7 +91,7 @@
         <div class="card" id="product-list"></div>
       </section>
 
-      <section class="section" id="infrastructure">
+      <section class="section" id="infrastructure" tabindex="-1">
         <div class="section-heading">
           <div><span class="eyebrow" data-i18n="infraEyebrow">執行環境</span><h2 data-i18n="infraTitle">基礎設施</h2></div>
           <span class="section-meta" data-i18n="infraMeta">唯讀代理程式 · 每分鐘更新</span>
@@ -101,14 +101,14 @@
             <div class="panel-head"><div><span class="kicker">skyhong.tw</span><h3 data-i18n="dockerTitle">Docker 服務</h3></div><strong class="panel-count" id="docker-total">–</strong></div>
             <div class="list" id="docker-list"></div>
           </article>
-          <article class="panel" id="remote-panel">
+          <article class="panel" id="remote-panel" tabindex="-1">
             <div class="panel-head"><div><span class="kicker" data-i18n="remoteKicker">遠端代理程式</span><h3 data-i18n="remoteTitle">遠端檢查</h3></div><strong class="panel-count" id="remote-total">–</strong></div>
             <div class="list" id="remote-list"></div>
           </article>
         </div>
       </section>
 
-      <section class="section" id="jobs" hidden>
+      <section class="section" id="jobs" tabindex="-1" hidden>
         <div class="section-heading">
           <div><span class="eyebrow" data-i18n="jobsEyebrow">失聯偵測</span><h2 data-i18n="jobsTitle">排程工作</h2></div>
           <span class="section-meta" data-i18n="jobsMeta">未按時回報即視為事件</span>
@@ -125,7 +125,7 @@
         </div>
       </section>
 
-      <section class="section" id="certificates">
+      <section class="section" id="certificates" tabindex="-1">
         <div class="section-heading">
           <div><span class="eyebrow" data-i18n="expiryEyebrow">到期監控</span><h2 data-i18n="expiryTitle">憑證與網域</h2></div>
           <span class="section-meta" data-i18n="expiryMeta">TLS 每 6 小時檢查 · WHOIS / RDAP</span>
@@ -142,7 +142,7 @@
         </div>
       </section>
 
-      <section class="section" id="ai-gateway" hidden>
+      <section class="section" id="ai-gateway" tabindex="-1" hidden>
         <div class="section-heading">
           <div><span class="eyebrow">CLIProxyAPI</span><h2 data-i18n="gatewayTitle">AI 閘道</h2></div>
           <span class="section-meta" id="gateway-policy"></span>
