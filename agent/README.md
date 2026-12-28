@@ -249,7 +249,12 @@ and the paired `backup-cadence-latest.json`. Both timestamps must match and be
 at most two hours old, with strict schema/boolean checks. Missing, invalid,
 future, stale or unknown-policy evidence stays down. The selected policy must
 be weekly, source+A+NAS, 204h deadline with 36h completion grace. Each canonical
-readback, DB restore, history and headroom gate remains required. Legacy
+readback, DB restore, history and headroom gate remains required. The paired
+cadence report must include the boolean `job_catalogue_matches`. The hourly
+producer compares its verified job catalogue with the configured job scripts
+and checks readback and restore coverage for each required tier. Deploy that
+producer first. Older reports show `catalogue unknown` and stay down. A false
+value shows `catalogue mismatch` alongside the other failures. Legacy
 `daily_backups` means required root A+NAS jobs under that cadence; legacy
 `usb_b` means isolation-policy compliance, never B data integrity or a copy.
 Only fixed safe labels are published; no IDs, SQL, paths from receipts, errors

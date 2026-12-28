@@ -14,11 +14,30 @@ def fixture():
     stamp = NOW.isoformat()
     return (dict(schema_version=1, observed_at=stamp, healthy=True, checks={k: True for k in b.CHECKS}),
             dict(observed_at=stamp, backup_cadence='weekly', backup_scope='source-a-nas',
-                 backup_max_age_hours=204, freshness_grace_hours=36,
+                 backup_max_age_hours=204, freshness_grace_hours=36, job_catalogue_matches=True,
                  usb_b_role='excluded-quarantined-not-a-backup', usb_b_data_integrity_verified=False))
 
 
 class BackupHealthTests(unittest.TestCase):
+    def test_catalogue_requires_explicit_evidence_and_preserves_other_failures(self):
+        health, cadence = fixture()
+        cadence.pop('job_catalogue_matches')
+        for evidence in [{}, {'job_catalogue_matches': False}, {'job_catalogue_matches': 1},
+                         {'job_catalogue_matches': 'private job list'}]:
+            with self.subTest(evidence=evidence):
+                up, detail = b.root_health(health, {**cadence, **evidence}, NOW)
+                self.assertFalse(up)
+                self.assertIn('catalogue', detail)
+                self.assertNotIn('private', detail)
+        health['healthy'] = False
+        health['checks'] = dict.fromkeys(b.CHECKS, False)
+        up, detail = b.root_health(health, dict(cadence, job_catalogue_matches=False), NOW)
+        self.assertFalse(up)
+        self.assertIn('catalogue mismatch', detail)
+        for label in b.LABELS.values():
+            self.assertIn(label, detail)
+        self.assertLessEqual(len(detail), 200)
+
     def test_all_canonical_failures_remain_down_and_no_private_text_escapes(self):
         health, cadence = fixture()
         for key in b.CHECKS:
