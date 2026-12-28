@@ -113,6 +113,13 @@ HTTP_CHECKS = [
 ]
 
 
+def unique_blog_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate blog field")
+    return fields
+
+
 def read_blog_edge_state(path=BLOG_EDGE_STATE_PATH):
     """Read the operator selection shared with the serving edge."""
     try:
@@ -120,7 +127,7 @@ def read_blog_edge_state(path=BLOG_EDGE_STATE_PATH):
             raw = stream.read(4097)
         if len(raw) > 4096:
             return None
-        state = json.loads(raw)
+        state = json.loads(raw, object_pairs_hook=unique_blog_fields)
     except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(state, dict) or state.keys() != {"active", "generation", "commit"}:
@@ -135,19 +142,16 @@ def read_blog_edge_state(path=BLOG_EDGE_STATE_PATH):
 
 
 def blog_edge_health_matches(state, headers, raw):
-    def unique_fields(pairs):
-        fields = dict(pairs)
-        if len(fields) != len(pairs):
-            raise ValueError("Duplicate health field")
-        return fields
+    def values(name):
+        return [value for field, value in headers.items() if field.lower() == name]
 
     if state is None or len(raw) > 65536:
         return False
-    if (headers.get("X-Blog-Release") != state["commit"]
-            or headers.get("X-Blog-Edge-Generation") != str(state["generation"])):
+    if (values("x-blog-release") != [state["commit"]]
+            or values("x-blog-edge-generation") != [str(state["generation"])]):
         return False
     try:
-        health = json.loads(raw, object_pairs_hook=unique_fields)
+        health = json.loads(raw, object_pairs_hook=unique_blog_fields)
     except (ValueError, RecursionError):
         return False
     if not isinstance(health, dict) or health.get("ok") is not True or health.get("service") != "weblog.tw":
