@@ -79,6 +79,16 @@ try {
     assert.equal(await page.textContent('#product-demo .pill'), 'TLS expired');
     assert.match(await page.textContent('#global-detail'), /1 endpoint with restricted access/);
     assert.equal(await page.textContent('[data-i18n="legendUp"]'), 'Probe passed');
+    // Opening history at the bottom edge must reveal it without losing the toggle.
+    await update({ ...data, targets: Array.from({ length: 10 }, (_, i) => ({ ...target, id: 'edge-' + i })) });
+    const edge = page.locator('#product-edge-9 .history-toggle');
+    await edge.focus();
+    await edge.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await page.keyboard.press('Enter');
+    assert.ok(await page.locator('#product-edge-9 .history-detail').evaluate((el) =>
+      !el.hidden && el.getBoundingClientRect().bottom <= innerHeight));
+    assert.ok(await edge.evaluate((el) => el === document.activeElement &&
+      el.getBoundingClientRect().top >= document.querySelector('.site-header').getBoundingClientRect().bottom));
     await update(data);
     assert.equal(await page.textContent('#global-title'), 'All systems operational');
     assert.equal(await page.locator('#mobile-clock').isVisible(), width <= 1080);
