@@ -78,3 +78,29 @@ test('running containers keep their health and restart details', () => {
   assert.equal(sick.up, false);
   assert.equal(sick.detail, 'Up 1 hour (unhealthy) · 3 restarts');
 });
+
+test('a reviewed disposable dependency can stop cleanly alongside live services', () => {
+  const db = container('fixture-db', 'exited', 'sandbox');
+  db.Labels['com.docker.compose.service'] = 'db';
+  const live = runningProjects([db, container('web', 'running', 'sandbox')]);
+  const approved = [{ project: 'sandbox', service: 'db' }];
+  const check = (rules, state = {}, policy = 'no') => containerStatus(db,
+    inspect(0, policy, { Status: 'exited', Running: false, Paused: false, Dead: false, Error: '', ...state }), live, rules);
+
+  assert.equal(check(approved).up, true);
+  assert.equal(check(approved).stopped, true);
+  assert.equal(check(approved).name, 'fixture-db');
+  for (const rules of [undefined, null, {}, [], ['sandbox/db'], [null], [{ project: 'sandbox' }],
+    [{ ...approved[0], replica: 1 }],
+    [{ project: 'production', service: 'db' }], [{ project: 'sandbox', service: '*' }]]) {
+    assert.equal(check(rules).up, false);
+  }
+  for (const state of [{ ExitCode: 1 }, { OOMKilled: true }, { Restarting: true }, { Error: 'failed' },
+    { Running: true }, { Paused: true }, { Dead: true },
+    { Health: { Status: 'unhealthy' } }, { Status: 'running' }, { OOMKilled: undefined }]) {
+    assert.equal(check(approved, state).up, false);
+  }
+  assert.equal(check(approved, {}, 'unless-stopped').up, false);
+  delete db.Labels['com.docker.compose.service'];
+  assert.equal(check(approved).up, false);
+});
