@@ -64,6 +64,25 @@ test('public history describes the latest failed samples without retaining diagn
   }
 });
 
+test('history keeps the cause of each failed body check across recovery and reordering', () => {
+  const now = Date.now();
+  const history = {};
+  const target = { name: 'Example', url: 'https://example.org', up: false, statusCode: 403, detail: 'Missing text: private keyword' };
+  const items = [
+    { ...target, id: 'allowed', acceptedStatuses: [200, 403] },
+    { ...target, id: 'denied', acceptedStatuses: [200] },
+    { ...target, id: 'unexpected', acceptedStatuses: [204], statusCode: 200, detail: 'Unexpected text: private keyword' },
+  ];
+  recordHistory(history, items, now);
+  recordHistory(history, items.toReversed().map(({ id }) => ({ id, up: true })), now + 60_000);
+  const summary = summarizeHistory(history, now + 60_000);
+  for (const [id, kind] of Object.entries({ allowed: 'content', denied: 403, unexpected: 200 })) {
+    assert.deepEqual(summary[id].latestFailure, { kind, count: 1, firstAt: now, lastAt: now, nextPassAt: now + 60_000 });
+    assert.equal(summary[id].uptime, 50);
+  }
+  assert.doesNotMatch(JSON.stringify(history), /private|example\.org|acceptedStatuses/);
+});
+
 test('legacy samples and non-public failures do not claim a recorded cause', () => {
   const now = Date.now();
   const history = { legacy: [{ t: now - 60_000, up: false }] };
